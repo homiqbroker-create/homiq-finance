@@ -1,21 +1,13 @@
 -- HomiQ Finance v1 schema
--- Run this file in Supabase SQL Editor while logged in as project owner.
+-- Run in Supabase SQL Editor. Intended for the three approved owners only.
+
 create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
-  full_name text not null default '',
-  created_at timestamptz not null default now()
-);
-
-create table if not exists public.contacts (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  type text not null check (type in ('trader','client','supplier','owner','employee','other')),
-  phone text,
-  whatsapp text,
-  notes text,
-  created_by uuid references auth.users(id),
+  full_name text not null,
+  role text not null default 'owner' check (role in ('owner')),
+  is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
 
@@ -29,130 +21,207 @@ create table if not exists public.financial_accounts (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.parties (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  party_type text not null default 'other' check (party_type in ('customer','supplier','owner','merchant','employee','other')),
+  phone text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
-  transaction_no bigint generated always as identity unique,
-  kind text not null check (kind in ('expense','income','deposit','transfer','adjustment')),
-  total_amount numeric(14,2) not null check (total_amount > 0),
+  txn_no text unique,
+  txn_date date not null default current_date,
+  txn_type text not null,
+  party_id uuid references public.parties(id) on delete set null,
   description text,
-  transaction_date date not null default current_date,
-  contact_id uuid references public.contacts(id),
-  created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now(),
-  reversed_at timestamptz,
-  reversed_by uuid references auth.users(id)
+  status text not null default 'draft' check (status in ('draft','posted','void')),
+  created_by uuid references auth.users(id),
+  created_at timestamptz not null default now()
 );
 
 create table if not exists public.transaction_lines (
   id uuid primary key default gen_random_uuid(),
-  transaction_id uuid not null references public.transactions(id),
-  financial_account_id uuid references public.financial_accounts(id),
-  side text not null check (side in ('debit','credit')),
-  amount numeric(14,2) not null check (amount > 0),
-  created_at timestamptz not null default now()
+  transaction_id uuid not null references public.transactions(id) on delete cascade,
+  account_id uuid not null references public.financial_accounts(id),
+  party_id uuid references public.parties(id) on delete set null,
+  description text,
+  debit numeric(14,2) not null default 0 check (debit >= 0),
+  credit numeric(14,2) not null default 0 check (credit >= 0),
+  created_at timestamptz not null default now(),
+  check (not (debit > 0 and credit > 0)),
+  check (debit > 0 or credit > 0)
 );
 
 create table if not exists public.obligations (
   id uuid primary key default gen_random_uuid(),
-  contact_id uuid not null references public.contacts(id),
+  title text not null,
   direction text not null check (direction in ('receivable','payable')),
-  total_amount numeric(14,2) not null check (total_amount > 0),
-  settled_amount numeric(14,2) not null default 0 check (settled_amount >= 0),
-  remaining_amount numeric(14,2) generated always as (total_amount - settled_amount) stored,
-  description text,
+  amount numeric(14,2) not null check (amount > 0),
   due_date date,
   status text not null default 'open' check (status in ('open','partial','settled','cancelled')),
-  created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now()
-);
-
-create table if not exists public.settlements (
-  id uuid primary key default gen_random_uuid(),
-  obligation_id uuid not null references public.obligations(id),
-  transaction_id uuid references public.transactions(id),
-  amount numeric(14,2) not null check (amount > 0),
-  settlement_date date not null default current_date,
+  party_id uuid references public.parties(id) on delete set null,
   notes text,
-  created_by uuid not null references auth.users(id),
   created_at timestamptz not null default now()
 );
 
 create table if not exists public.deposits (
   id uuid primary key default gen_random_uuid(),
-  contact_id uuid references public.contacts(id),
-  transaction_id uuid references public.transactions(id),
-  project_name text,
-  unit_reference text,
+  description text not null,
   amount numeric(14,2) not null check (amount > 0),
-  status text not null default 'held' check (status in ('held','refunded','applied','settled')),
-  received_date date not null default current_date,
-  notes text,
-  created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now()
-);
-
-create table if not exists public.owners (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  contact_id uuid references public.contacts(id),
+  deposit_date date not null default current_date,
+  party_id uuid references public.parties(id) on delete set null,
+  status text not null default 'held' check (status in ('held','refunded','applied')),
+  account_id uuid references public.financial_accounts(id),
   notes text,
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.owner_accounts (
+create table if not exists public.account_transfers (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null unique references public.owners(id),
-  account_name text not null,
+  transfer_date date not null default current_date,
+  from_account_id uuid not null references public.financial_accounts(id),
+  to_account_id uuid not null references public.financial_accounts(id),
+  amount numeric(14,2) not null check (amount > 0),
+  description text,
+  created_at timestamptz not null default now(),
+  check (from_account_id <> to_account_id)
+);
+
+create table if not exists public.account_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references public.financial_accounts(id),
+  adjustment_date date not null default current_date,
+  amount numeric(14,2) not null,
+  reason text not null,
   created_at timestamptz not null default now()
 );
 
 create table if not exists public.audit_logs (
-  id bigint generated always as identity primary key,
-  user_id uuid references auth.users(id),
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references auth.users(id),
   action text not null,
   table_name text not null,
-  record_id text,
-  details jsonb not null default '{}'::jsonb,
+  record_id uuid,
+  old_data jsonb,
+  new_data jsonb,
   created_at timestamptz not null default now()
 );
 
--- Enable row-level security on all application tables.
+-- Only active profiles can access shared company data.
+create or replace function public.is_active_owner()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.is_active = true and p.role = 'owner'
+  );
+$$;
+
 alter table public.profiles enable row level security;
-alter table public.contacts enable row level security;
 alter table public.financial_accounts enable row level security;
+alter table public.parties enable row level security;
 alter table public.transactions enable row level security;
 alter table public.transaction_lines enable row level security;
 alter table public.obligations enable row level security;
-alter table public.settlements enable row level security;
 alter table public.deposits enable row level security;
-alter table public.owners enable row level security;
-alter table public.owner_accounts enable row level security;
+alter table public.account_transfers enable row level security;
+alter table public.account_adjustments enable row level security;
 alter table public.audit_logs enable row level security;
 
--- v1: all authenticated users have equal access, as requested.
-do $$
-declare t text;
-begin
-  foreach t in array array['profiles','contacts','financial_accounts','transactions','transaction_lines','obligations','settlements','deposits','owners','owner_accounts','audit_logs']
-  loop
-    execute format('drop policy if exists "authenticated full access" on public.%I', t);
-    execute format('create policy "authenticated full access" on public.%I for all to authenticated using (true) with check (true)', t);
-  end loop;
-end $$;
+drop policy if exists "profile self read" on public.profiles;
+create policy "profile self read" on public.profiles for select to authenticated using (id = auth.uid());
+drop policy if exists "owners read shared profiles" on public.profiles;
+create policy "owners read shared profiles" on public.profiles for select to authenticated using (public.is_active_owner());
 
--- Create a profile row automatically for each new Auth user.
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = ''
-as $$
-begin
-  insert into public.profiles (id, full_name)
-  values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name',''));
-  return new;
-end;
-$$;
+-- Remove the broad policies created during the earlier setup.
+drop policy if exists "Authenticated users manage financial accounts" on public.financial_accounts;
+drop policy if exists "Authenticated users manage parties" on public.parties;
+drop policy if exists "Authenticated users manage transactions" on public.transactions;
+drop policy if exists "Authenticated users manage transaction lines" on public.transaction_lines;
+drop policy if exists "Authenticated users manage obligations" on public.obligations;
+drop policy if exists "Authenticated users manage deposits" on public.deposits;
+drop policy if exists "Authenticated users manage transfers" on public.account_transfers;
+drop policy if exists "Authenticated users manage adjustments" on public.account_adjustments;
+drop policy if exists "Authenticated users manage audit logs" on public.audit_logs;
+drop policy if exists "Authenticated users manage owner accounts" on public.owner_accounts;
 
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created after insert on auth.users
-for each row execute procedure public.handle_new_user();
+drop policy if exists "active owners manage financial_accounts" on public.financial_accounts;
+create policy "active owners manage financial_accounts" on public.financial_accounts
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
 
--- Keep this project private: never expose the service_role key in frontend code.
+drop policy if exists "active owners manage parties" on public.parties;
+create policy "active owners manage parties" on public.parties
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage transactions" on public.transactions;
+create policy "active owners manage transactions" on public.transactions
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage transaction_lines" on public.transaction_lines;
+create policy "active owners manage transaction_lines" on public.transaction_lines
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage obligations" on public.obligations;
+create policy "active owners manage obligations" on public.obligations
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage deposits" on public.deposits;
+create policy "active owners manage deposits" on public.deposits
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage account_transfers" on public.account_transfers;
+create policy "active owners manage account_transfers" on public.account_transfers
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners manage account_adjustments" on public.account_adjustments;
+create policy "active owners manage account_adjustments" on public.account_adjustments
+  for all to authenticated using (public.is_active_owner()) with check (public.is_active_owner());
+
+drop policy if exists "active owners read audit logs" on public.audit_logs;
+create policy "active owners read audit logs" on public.audit_logs for select to authenticated using (public.is_active_owner());
+drop policy if exists "active owners insert audit logs" on public.audit_logs;
+create policy "active owners insert audit logs" on public.audit_logs for insert to authenticated with check (public.is_active_owner());
+
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.financial_accounts, public.parties,
+  public.transactions, public.transaction_lines, public.obligations, public.deposits,
+  public.account_transfers, public.account_adjustments to authenticated;
+grant select on public.profiles, public.audit_logs to authenticated;
+grant insert on public.audit_logs to authenticated;
+
+-- Seed the three owner profiles already created in this project.
+insert into public.profiles (id, full_name, role, is_active)
+select id,
+       case id
+         when 'b184574a-52ee-49f4-8426-2de536c75c48'::uuid then 'awad'
+         when 'c3cd562e-da98-4b19-9114-ae19a18d36a1'::uuid then 'ayman'
+         when '771a79f5-a1c7-418a-8aae-d1a3ab357ad3'::uuid then 'ali'
+         else 'Owner'
+       end,
+       'owner', true
+from auth.users
+where id in (
+  'b184574a-52ee-49f4-8426-2de536c75c48',
+  'c3cd562e-da98-4b19-9114-ae19a18d36a1',
+  '771a79f5-a1c7-418a-8aae-d1a3ab357ad3'
+)
+on conflict (id) do update set role='owner', is_active=true;
+
+insert into public.financial_accounts (name, account_type, opening_balance, current_balance)
+select seed.name, seed.account_type, 0, 0
+from (values
+  ('الخزنة الرئيسية','cash'),
+  ('الحساب البنكي','bank'),
+  ('إنستاباي','wallet'),
+  ('العهدة','custody')
+) as seed(name, account_type)
+where not exists (
+  select 1 from public.financial_accounts a where a.name = seed.name
+);
