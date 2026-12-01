@@ -1,16 +1,34 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import {
-  LayoutDashboard, Wallet, Users, ArrowLeftRight, FileText, LogOut,
-  RefreshCw, Search, AlertCircle, CheckCircle2, Building2,
-  CircleDollarSign, ReceiptText, Landmark, ShieldCheck
+  LayoutDashboard,
+  Wallet,
+  Users,
+  ArrowLeftRight,
+  FileText,
+  LogOut,
+  RefreshCw,
+  Search,
+  AlertCircle,
+  CheckCircle2,
+  Building2,
+  CircleDollarSign,
+  ReceiptText,
+  Landmark,
+  ShieldCheck,
+  Menu,
+  X,
+  ChevronLeft
 } from 'lucide-react'
+
 import { supabase, connectionProblem } from './supabase'
 
-const money = value => new Intl.NumberFormat('ar-EG', {
-  style: 'currency',
-  currency: 'EGP',
-  maximumFractionDigits: 2
-}).format(Number(value || 0))
+const money = value =>
+  new Intl.NumberFormat('ar-EG', {
+    style: 'currency',
+    currency: 'EGP',
+    maximumFractionDigits: 2
+  }).format(Number(value || 0))
 
 const nav = [
   { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
@@ -22,9 +40,9 @@ const nav = [
   { id: 'transfers', label: 'التحويلات', icon: ArrowLeftRight }
 ]
 
-// ==============================
+// =====================================
 // LOGIN
-// ==============================
+// =====================================
 
 function Login({ onLogin }) {
   const [email, setEmail] = useState('')
@@ -34,6 +52,9 @@ function Login({ onLogin }) {
 
   async function submit(e) {
     e.preventDefault()
+
+    if (!supabase) return
+
     setBusy(true)
     setError('')
 
@@ -90,7 +111,7 @@ function Login({ onLogin }) {
           {error && (
             <div className="alert error">
               <AlertCircle size={17} />
-              {error}
+              <span>{error}</span>
             </div>
           )}
 
@@ -108,14 +129,16 @@ function Login({ onLogin }) {
   )
 }
 
-// ==============================
+// =====================================
 // MAIN APP
-// ==============================
+// =====================================
 
 function App() {
   const [session, setSession] = useState(null)
   const [checking, setChecking] = useState(true)
+
   const [active, setActive] = useState('dashboard')
+  const [mobileMenu, setMobileMenu] = useState(false)
 
   const [accounts, setAccounts] = useState([])
   const [parties, setParties] = useState([])
@@ -129,9 +152,9 @@ function App() {
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
 
-  // ==============================
-  // SESSION CHECK
-  // ==============================
+  // ===================================
+  // AUTH SESSION
+  // ===================================
 
   useEffect(() => {
     if (!supabase) {
@@ -140,22 +163,27 @@ function App() {
     }
 
     let mounted = true
-    let sessionReceived = false
+    let finished = false
+
+    const finish = () => {
+      if (finished) return
+      finished = true
+      clearTimeout(timeout)
+    }
 
     const timeout = setTimeout(() => {
-      if (mounted && !sessionReceived) {
-        setChecking(false)
-        setNotice('انتهت مهلة التحقق من الجلسة. حاول تحديث الصفحة.')
-      }
+      if (!mounted || finished) return
+
+      finished = true
+      setChecking(false)
+      setNotice('انتهت مهلة التحقق من الجلسة. حاول تحديث الصفحة.')
     }, 12000)
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, newSession) => {
         if (!mounted) return
 
-        sessionReceived = true
-        clearTimeout(timeout)
-
+        finish()
         setSession(newSession)
         setChecking(false)
         setNotice('')
@@ -164,27 +192,21 @@ function App() {
 
     supabase.auth.getSession()
       .then(({ data, error }) => {
-        if (!mounted) return
+        if (!mounted || finished) return
 
         if (error) throw error
 
-        sessionReceived = true
-        clearTimeout(timeout)
-
+        finish()
         setSession(data.session)
         setChecking(false)
         setNotice('')
       })
       .catch(error => {
-        if (!mounted) return
+        if (!mounted || finished) return
 
-        clearTimeout(timeout)
-
-        setNotice(
-          error.message || 'تعذر الاتصال بخدمة تسجيل الدخول'
-        )
-
+        finish()
         setChecking(false)
+        setNotice(error.message || 'تعذر الاتصال بخدمة تسجيل الدخول')
       })
 
     return () => {
@@ -194,9 +216,9 @@ function App() {
     }
   }, [])
 
-  // ==============================
-  // LOAD DATA AFTER LOGIN
-  // ==============================
+  // ===================================
+  // LOAD DATA
+  // ===================================
 
   useEffect(() => {
     if (session) {
@@ -230,8 +252,8 @@ function App() {
 
         supabase
           .from('transactions')
-          .select('*, parties(name)')
-          .order('txn_date', { ascending: false })
+          .select('*')
+          .order('transaction_date', { ascending: false })
           .limit(100),
 
         supabase
@@ -250,11 +272,25 @@ function App() {
           .order('transfer_date', { ascending: false })
       ])
 
-      const [p, a, pa, t, o, d, tr] = results
+      const names = [
+        'الملف الشخصي',
+        'الحسابات المالية',
+        'الأطراف',
+        'الحركات المالية',
+        'المستحقات',
+        'العربون',
+        'التحويلات'
+      ]
 
-      for (const r of results) {
-        if (r.error) throw r.error
-      }
+      results.forEach((result, index) => {
+        if (result.error) {
+          throw new Error(
+            `${names[index]}: ${result.error.message}`
+          )
+        }
+      })
+
+      const [p, a, pa, t, o, d, tr] = results
 
       if (!p.data?.is_active) {
         throw new Error(
@@ -278,48 +314,106 @@ function App() {
     }
   }
 
-  // ==============================
+  // ===================================
   // LOGOUT
-  // ==============================
+  // ===================================
 
   async function logout() {
     if (!supabase) return
 
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      setNotice(error.message || 'تعذر تسجيل الخروج')
+      return
+    }
 
     setSession(null)
     setProfile(null)
+
     setAccounts([])
     setParties([])
     setTransactions([])
     setObligations([])
     setDeposits([])
     setTransfers([])
+
+    setMobileMenu(false)
   }
 
-  // ==============================
+  // ===================================
   // CALCULATIONS
-  // ==============================
+  // ===================================
 
   const totalBalance = useMemo(
-    () => accounts.reduce(
-      (s, a) => s + Number(a.current_balance || 0),
-      0
-    ),
+    () =>
+      accounts.reduce(
+        (sum, account) =>
+          sum + Number(account.current_balance || 0),
+        0
+      ),
     [accounts]
   )
 
   const pendingReceivable = obligations
-    .filter(x => x.direction === 'receivable' && x.status !== 'settled')
-    .reduce((s, x) => s + Number(x.amount || 0), 0)
+    .filter(
+      x =>
+        x.direction === 'receivable' &&
+        x.status !== 'settled'
+    )
+    .reduce(
+      (sum, x) => sum + Number(x.amount || 0),
+      0
+    )
 
   const pendingPayable = obligations
-    .filter(x => x.direction === 'payable' && x.status !== 'settled')
-    .reduce((s, x) => s + Number(x.amount || 0), 0)
+    .filter(
+      x =>
+        x.direction === 'payable' &&
+        x.status !== 'settled'
+    )
+    .reduce(
+      (sum, x) => sum + Number(x.amount || 0),
+      0
+    )
 
-  // ==============================
-  // CONNECTION ERROR
-  // ==============================
+  // أسماء الأطراف والحسابات للعرض في الجداول
+  const partyNames = useMemo(
+    () =>
+      Object.fromEntries(
+        parties.map(p => [p.id, p.name])
+      ),
+    [parties]
+  )
+
+  const accountNames = useMemo(
+    () =>
+      Object.fromEntries(
+        accounts.map(a => [a.id, a.name])
+      ),
+    [accounts]
+  )
+
+  const filteredParties = parties.filter(p =>
+    (p.name || '').toLowerCase().includes(search.toLowerCase())
+  )
+
+  const filteredAccounts = accounts.filter(a =>
+    (a.name || '').toLowerCase().includes(search.toLowerCase())
+  )
+
+  const title =
+    nav.find(x => x.id === active)?.label || 'الرئيسية'
+
+  function changePage(id) {
+    setActive(id)
+    setSearch('')
+    setMobileMenu(false)
+  }
+
+  // ===================================
+  // CONNECTION CHECK
+  // ===================================
 
   if (connectionProblem) {
     return (
@@ -329,17 +423,16 @@ function App() {
           <h2>إعداد الاتصال يحتاج مراجعة</h2>
           <p>{connectionProblem}</p>
           <small>
-            تأكد من إضافة المتغيرات في Cloudflare ضمن Build variables
-            ثم نفّذ Deploy جديد.
+            راجع متغيرات الاتصال في Cloudflare ثم أعد النشر.
           </small>
         </div>
       </div>
     )
   }
 
-  // ==============================
-  // SESSION LOADING
-  // ==============================
+  // ===================================
+  // SESSION CHECK
+  // ===================================
 
   if (checking) {
     return (
@@ -350,19 +443,13 @@ function App() {
     )
   }
 
-  // ==============================
-  // LOGIN SCREEN
-  // ==============================
-
   if (!session) {
     return (
       <>
         {notice && (
-          <div className="center-page">
-            <div className="notice-card">
-              <AlertCircle />
-              <p>{notice}</p>
-            </div>
+          <div className="auth-notice">
+            <AlertCircle size={18} />
+            {notice}
           </div>
         )}
         <Login onLogin={setSession} />
@@ -370,28 +457,28 @@ function App() {
     )
   }
 
-  // ==============================
-  // PAGE DATA
-  // ==============================
-
-  const title = nav.find(x => x.id === active)?.label || 'الرئيسية'
-
-  const filteredParties = parties.filter(p =>
-    (p.name || '').toLowerCase().includes(search.toLowerCase())
-  )
-
-  const filteredAccounts = accounts.filter(a =>
-    (a.name || '').toLowerCase().includes(search.toLowerCase())
-  )
-
-  // ==============================
+  // ===================================
   // MAIN LAYOUT
-  // ==============================
+  // ===================================
 
   return (
     <div className="app-shell">
 
-      <aside className="sidebar">
+      {/* MOBILE OVERLAY */}
+
+      {mobileMenu && (
+        <button
+          className="mobile-overlay"
+          aria-label="إغلاق القائمة"
+          onClick={() => setMobileMenu(false)}
+        />
+      )}
+
+      {/* SIDEBAR */}
+
+      <aside
+        className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`}
+      >
 
         <div className="side-brand">
           <div className="brand-mini">HQ</div>
@@ -400,9 +487,19 @@ function App() {
             <b>HomiQ <em>Finance</em></b>
             <small>FINANCIAL CONTROL</small>
           </div>
+
+          <button
+            className="mobile-close"
+            onClick={() => setMobileMenu(false)}
+            aria-label="إغلاق القائمة"
+          >
+            <X size={21} />
+          </button>
         </div>
 
-        <div className="side-label">القائمة الرئيسية</div>
+        <div className="side-label">
+          القائمة الرئيسية
+        </div>
 
         <nav>
           {nav.map(item => (
@@ -413,13 +510,11 @@ function App() {
                   ? 'nav-item active'
                   : 'nav-item'
               }
-              onClick={() => {
-                setActive(item.id)
-                setSearch('')
-              }}
+              onClick={() => changePage(item.id)}
             >
-              <item.icon size={18} />
+              <item.icon size={19} />
               <span>{item.label}</span>
+              <ChevronLeft className="nav-arrow" size={15} />
             </button>
           ))}
         </nav>
@@ -433,7 +528,7 @@ function App() {
 
             <div>
               <b>{profile?.full_name || session.user.email}</b>
-              <small>Owner</small>
+              <small>{profile?.role || 'User'}</small>
             </div>
           </div>
 
@@ -445,13 +540,29 @@ function App() {
         </div>
       </aside>
 
+      {/* MAIN CONTENT */}
+
       <main className="main">
 
         <header className="topbar">
 
-          <div>
-            <p className="eyebrow">HOMIQ FINANCE / WORKSPACE</p>
-            <h2>{title}</h2>
+          <div className="topbar-title">
+
+            <button
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenu(true)}
+              aria-label="فتح القائمة"
+            >
+              <Menu size={22} />
+            </button>
+
+            <div>
+              <p className="eyebrow">
+                HOMIQ FINANCE / WORKSPACE
+              </p>
+              <h2>{title}</h2>
+            </div>
+
           </div>
 
           <div className="top-actions">
@@ -460,9 +571,14 @@ function App() {
             <button
               className="icon-btn"
               onClick={loadAll}
-              title="تحديث"
+              disabled={loading}
+              title="تحديث البيانات"
+              aria-label="تحديث البيانات"
             >
-              <RefreshCw size={18} />
+              <RefreshCw
+                size={18}
+                className={loading ? 'spinning' : ''}
+              />
             </button>
           </div>
 
@@ -471,7 +587,7 @@ function App() {
         {notice && (
           <div className="alert error page-alert">
             <AlertCircle size={18} />
-            {notice}
+            <span>{notice}</span>
           </div>
         )}
 
@@ -481,6 +597,8 @@ function App() {
           </div>
         )}
 
+        {/* DASHBOARD */}
+
         {active === 'dashboard' && (
           <Dashboard
             accounts={accounts}
@@ -489,8 +607,11 @@ function App() {
             totalBalance={totalBalance}
             receivable={pendingReceivable}
             payable={pendingPayable}
+            partyNames={partyNames}
           />
         )}
+
+        {/* ACCOUNTS */}
 
         {active === 'accounts' && (
           <section className="panel">
@@ -499,6 +620,11 @@ function App() {
               title="الحسابات المالية"
               subtitle="الخزنة والبنوك والمحافظ والعهد"
               count={accounts.length}
+            />
+
+            <SearchBox
+              value={search}
+              onChange={setSearch}
             />
 
             <div className="table-wrap">
@@ -526,12 +652,14 @@ function App() {
                 </tbody>
               </table>
 
-              {!accounts.length && (
-                <Empty text="لا توجد حسابات مالية بعد" />
+              {!filteredAccounts.length && (
+                <Empty text="لا توجد حسابات مالية" />
               )}
             </div>
           </section>
         )}
+
+        {/* PARTIES */}
 
         {active === 'parties' && (
           <section className="panel">
@@ -577,6 +705,8 @@ function App() {
           </section>
         )}
 
+        {/* TRANSACTIONS */}
+
         {active === 'transactions' && (
           <section className="panel">
 
@@ -594,7 +724,7 @@ function App() {
                     <th>رقم الحركة</th>
                     <th>النوع</th>
                     <th>الطرف</th>
-                    <th>الوصف</th>
+                    <th>المبلغ</th>
                     <th>الحالة</th>
                   </tr>
                 </thead>
@@ -602,13 +732,17 @@ function App() {
                 <tbody>
                   {transactions.map(t => (
                     <tr key={t.id}>
-                      <td>{t.txn_date}</td>
-                      <td>{t.txn_no || '—'}</td>
-                      <td>{t.txn_type}</td>
-                      <td>{t.parties?.name || '—'}</td>
-                      <td>{t.description || '—'}</td>
+                      <td>{t.transaction_date || '—'}</td>
+                      <td>{t.reference_no || '—'}</td>
+                      <td>{t.kind || '—'}</td>
+                      <td>{partyNames[t.party_id] || '—'}</td>
+                      <td className="gold-text">
+                        {money(t.amount)}
+                      </td>
                       <td>
-                        <span className="status">{t.status}</span>
+                        <span className="status">
+                          {t.status || '—'}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -622,6 +756,8 @@ function App() {
           </section>
         )}
 
+        {/* OBLIGATIONS */}
+
         {active === 'obligations' && (
           <section className="panel">
 
@@ -633,11 +769,25 @@ function App() {
 
             <DataTable
               rows={obligations}
-              columns={['title', 'direction', 'amount', 'due_date', 'status']}
-              labels={['البيان', 'الاتجاه', 'المبلغ', 'تاريخ الاستحقاق', 'الحالة']}
+              columns={[
+                'title',
+                'direction',
+                'amount',
+                'due_date',
+                'status'
+              ]}
+              labels={[
+                'البيان',
+                'الاتجاه',
+                'المبلغ',
+                'تاريخ الاستحقاق',
+                'الحالة'
+              ]}
             />
           </section>
         )}
+
+        {/* DEPOSITS */}
 
         {active === 'deposits' && (
           <section className="panel">
@@ -650,11 +800,23 @@ function App() {
 
             <DataTable
               rows={deposits}
-              columns={['description', 'amount', 'deposit_date', 'status']}
-              labels={['البيان', 'المبلغ', 'التاريخ', 'الحالة']}
+              columns={[
+                'description',
+                'amount',
+                'deposit_date',
+                'status'
+              ]}
+              labels={[
+                'البيان',
+                'المبلغ',
+                'التاريخ',
+                'الحالة'
+              ]}
             />
           </section>
         )}
+
+        {/* TRANSFERS */}
 
         {active === 'transfers' && (
           <section className="panel">
@@ -665,22 +827,48 @@ function App() {
               count={transfers.length}
             />
 
-            <DataTable
-              rows={transfers}
-              columns={[
-                'transfer_date',
-                'from_account_id',
-                'to_account_id',
-                'amount',
-                'description'
-              ]}
-              labels={['التاريخ', 'من حساب', 'إلى حساب', 'المبلغ', 'البيان']}
-            />
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>من حساب</th>
+                    <th>إلى حساب</th>
+                    <th>المبلغ</th>
+                    <th>البيان</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {transfers.map(t => (
+                    <tr key={t.id}>
+                      <td>{t.transfer_date || '—'}</td>
+                      <td>
+                        {accountNames[t.from_account_id] || '—'}
+                      </td>
+                      <td>
+                        {accountNames[t.to_account_id] || '—'}
+                      </td>
+                      <td className="gold-text">
+                        {money(t.amount)}
+                      </td>
+                      <td>{t.description || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {!transfers.length && (
+                <Empty text="لا توجد تحويلات مسجلة" />
+              )}
+            </div>
           </section>
         )}
 
         <footer className="footer">
-          HomiQ Finance <span>•</span> نسخة أولية للمراجعة التشغيلية
+          HomiQ Finance
+          <span>•</span>
+          نسخة أولية للمراجعة التشغيلية
         </footer>
 
       </main>
@@ -688,9 +876,9 @@ function App() {
   )
 }
 
-// ==============================
+// =====================================
 // DASHBOARD
-// ==============================
+// =====================================
 
 function Dashboard({
   accounts,
@@ -698,13 +886,13 @@ function Dashboard({
   transactions,
   totalBalance,
   receivable,
-  payable
+  payable,
+  partyNames
 }) {
   return (
     <div className="content">
 
       <div className="welcome">
-
         <div>
           <p className="eyebrow">FINANCIAL OVERVIEW</p>
           <h1>متابعة الوضع المالي</h1>
@@ -716,7 +904,6 @@ function Dashboard({
         <div className="welcome-icon">
           <Building2 size={30} />
         </div>
-
       </div>
 
       <div className="stats-grid">
@@ -760,7 +947,6 @@ function Dashboard({
         />
 
         <div className="table-wrap">
-
           <table>
             <thead>
               <tr>
@@ -768,7 +954,7 @@ function Dashboard({
                 <th>رقم الحركة</th>
                 <th>النوع</th>
                 <th>الطرف</th>
-                <th>الوصف</th>
+                <th>المبلغ</th>
                 <th>الحالة</th>
               </tr>
             </thead>
@@ -776,13 +962,15 @@ function Dashboard({
             <tbody>
               {transactions.slice(0, 8).map(t => (
                 <tr key={t.id}>
-                  <td>{t.txn_date}</td>
-                  <td>{t.txn_no || '—'}</td>
-                  <td>{t.txn_type}</td>
-                  <td>{t.parties?.name || '—'}</td>
-                  <td>{t.description || '—'}</td>
+                  <td>{t.transaction_date || '—'}</td>
+                  <td>{t.reference_no || '—'}</td>
+                  <td>{t.kind || '—'}</td>
+                  <td>{partyNames[t.party_id] || '—'}</td>
+                  <td>{money(t.amount)}</td>
                   <td>
-                    <span className="status">{t.status}</span>
+                    <span className="status">
+                      {t.status || '—'}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -790,9 +978,8 @@ function Dashboard({
           </table>
 
           {!transactions.length && (
-            <Empty text="لسه مفيش حركات مالية. ابدأ بعد مراجعة إعدادات النظام." />
+            <Empty text="لسه مفيش حركات مالية مسجلة." />
           )}
-
         </div>
       </section>
 
@@ -817,9 +1004,9 @@ function Dashboard({
   )
 }
 
-// ==============================
+// =====================================
 // SHARED COMPONENTS
-// ==============================
+// =====================================
 
 function Stat({ icon: Icon, label, value, hint }) {
   return (
@@ -874,22 +1061,23 @@ function SearchBox({ value, onChange }) {
 function DataTable({ rows, columns, labels }) {
   return (
     <div className="table-wrap">
-
       <table>
         <thead>
           <tr>
-            {labels.map(l => (
-              <th key={l}>{l}</th>
+            {labels.map(label => (
+              <th key={label}>{label}</th>
             ))}
           </tr>
         </thead>
 
         <tbody>
-          {rows.map(r => (
-            <tr key={r.id}>
-              {columns.map(c => (
-                <td key={c}>
-                  {c === 'amount' ? money(r[c]) : r[c] || '—'}
+          {rows.map(row => (
+            <tr key={row.id}>
+              {columns.map(column => (
+                <td key={column}>
+                  {column === 'amount'
+                    ? money(row[column])
+                    : row[column] || '—'}
                 </td>
               ))}
             </tr>
@@ -900,25 +1088,24 @@ function DataTable({ rows, columns, labels }) {
       {!rows.length && (
         <Empty text="لا توجد سجلات حتى الآن" />
       )}
-
     </div>
   )
 }
 
-// ==============================
-// DATA LABELS
-// ==============================
+// =====================================
+// LABELS
+// =====================================
 
-function accountType(v) {
+function accountType(value) {
   return ({
     cash: 'خزنة',
     bank: 'بنك',
     wallet: 'محفظة إلكترونية',
     custody: 'عهدة'
-  })[v] || v || '—'
+  })[value] || value || '—'
 }
 
-function partyType(v) {
+function partyType(value) {
   return ({
     customer: 'عميل',
     supplier: 'مورد',
@@ -926,7 +1113,7 @@ function partyType(v) {
     merchant: 'تاجر',
     employee: 'موظف',
     other: 'آخر'
-  })[v] || v || '—'
+  })[value] || value || '—'
 }
 
 export default App
