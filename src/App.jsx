@@ -20,6 +20,96 @@ const nav = [
   { id: 'transfers', label: 'التحويلات', icon: ArrowLeftRight }
 ]
 
+  useEffect(() => {
+    if (!supabase) {
+      setChecking(false)
+      return
+    }
+
+    let mounted = true
+
+    const timeout = setTimeout(() => {
+      if (mounted) {
+        setChecking(false)
+        setNotice('انتهت مهلة التحقق من الجلسة. حاول تحديث الصفحة.')
+      }
+    }, 12000)
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, newSession) => {
+        if (!mounted) return
+        setSession(newSession)
+        setChecking(false)
+        setNotice('')
+        clearTimeout(timeout)
+      }
+    )
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (!mounted) return
+        if (error) throw error
+        setSession(data.session)
+        setChecking(false)
+        clearTimeout(timeout)
+      })
+      .catch(error => {
+        if (!mounted) return
+        setNotice(error.message || 'تعذر الاتصال بخدمة تسجيل الدخول')
+        setChecking(false)
+        clearTimeout(timeout)
+      })
+
+    return () => {
+      mounted = false
+      clearTimeout(timeout)
+      listener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (session) loadAll()
+  }, [session])
+
+  async function loadAll() {
+    setLoading(true)
+    setNotice('')
+    try {
+      const results = await Promise.all([
+        supabase.from('profiles').select('full_name, role, is_active').eq('id', session.user.id).maybeSingle(),
+        supabase.from('financial_accounts').select('*').order('created_at'),
+        supabase.from('parties').select('*').order('created_at', { ascending: false }),
+        supabase.from('transactions').select('*, parties(name)').order('txn_date', { ascending: false }).limit(100),
+        supabase.from('obligations').select('*').order('due_date', { ascending: true }),
+        supabase.from('deposits').select('*').order('deposit_date', { ascending: false }),
+        supabase.from('account_transfers').select('*').order('transfer_date', { ascending: false })
+      ])
+
+      const [p, a, pa, t, o, d, tr] = results
+
+      for (const r of results) {
+        if (r.error) throw r.error
+      }
+
+      if (!p.data?.is_active) {
+        throw new Error('هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.')
+      }
+
+      setProfile(p.data)
+      setAccounts(a.data || [])
+      setParties(pa.data || [])
+      setTransactions(t.data || [])
+      setObligations(o.data || [])
+      setDeposits(d.data || [])
+      setTransfers(tr.data || [])
+    } catch (e) {
+      setNotice(e.message || 'حدث خطأ أثناء تحميل البيانات')
+    } finally {
+      setLoading(false)
+      setChecking(false)
+    }
+  }
+
 function Login({ onLogin }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
