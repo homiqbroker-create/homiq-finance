@@ -18,7 +18,12 @@ import {
   ShieldCheck,
   Menu,
   X,
-  ChevronLeft
+  ChevronLeft,
+  Plus,
+  TrendingUp,
+  TrendingDown,
+  Save,
+  CalendarDays
 } from 'lucide-react'
 
 import { supabase, connectionProblem } from './supabase'
@@ -30,6 +35,11 @@ const money = value =>
     maximumFractionDigits: 2
   }).format(Number(value || 0))
 
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 const nav = [
   { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
   { id: 'accounts', label: 'الحسابات المالية', icon: Wallet },
@@ -38,6 +48,24 @@ const nav = [
   { id: 'obligations', label: 'المستحقات', icon: FileText },
   { id: 'deposits', label: 'العربون', icon: CircleDollarSign },
   { id: 'transfers', label: 'التحويلات', icon: ArrowLeftRight }
+]
+
+const incomeTypes = [
+  'عمولة بيع',
+  'عمولة تسويق',
+  'تحصيل من عميل',
+  'استرداد مبلغ',
+  'إيراد آخر'
+]
+
+const expenseTypes = [
+  'رواتب وعمولات موظفين',
+  'إيجار ومرافق',
+  'إعلانات وتسويق',
+  'مصروفات تشغيل',
+  'ضيافة وانتقالات',
+  'مصروفات إدارية',
+  'مصروفات أخرى'
 ]
 
 // =====================================
@@ -52,7 +80,6 @@ function Login({ onLogin }) {
 
   async function submit(e) {
     e.preventDefault()
-
     if (!supabase) return
 
     setBusy(true)
@@ -65,7 +92,6 @@ function Login({ onLogin }) {
       })
 
       if (error) throw error
-
       onLogin(data.session)
     } catch (e) {
       setError(e.message || 'تعذر تسجيل الدخول')
@@ -78,16 +104,12 @@ function Login({ onLogin }) {
     <main className="login-shell">
       <section className="login-card">
         <div className="brand-mark">HQ</div>
-
         <p className="eyebrow">HOMIQ • INTERNAL SYSTEM</p>
-
         <h1>HomiQ <span>Finance</span></h1>
-
         <p className="muted">النظام المالي الداخلي للشركة</p>
 
         <form onSubmit={submit} className="login-form">
           <label>البريد الإلكتروني</label>
-
           <input
             type="email"
             value={email}
@@ -98,7 +120,6 @@ function Login({ onLogin }) {
           />
 
           <label>كلمة المرور</label>
-
           <input
             type="password"
             value={password}
@@ -130,6 +151,307 @@ function Login({ onLogin }) {
 }
 
 // =====================================
+// TRANSACTION MODAL
+// =====================================
+
+function TransactionModal({
+  accounts,
+  parties,
+  onClose,
+  onSave,
+  saving
+}) {
+  const [kind, setKind] = useState('income')
+  const [category, setCategory] = useState('')
+  const [amount, setAmount] = useState('')
+  const [accountId, setAccountId] = useState('')
+  const [partyId, setPartyId] = useState('')
+  const [date, setDate] = useState(today())
+  const [description, setDescription] = useState('')
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState('')
+
+  const activeAccounts = accounts.filter(a => a.is_active !== false)
+  const categories = kind === 'income' ? incomeTypes : expenseTypes
+
+  useEffect(() => {
+    setCategory('')
+  }, [kind])
+
+  useEffect(() => {
+    if (!accountId && activeAccounts.length) {
+      setAccountId(activeAccounts[0].id)
+    }
+  }, [accounts])
+
+  async function submit(e) {
+    e.preventDefault()
+    setError('')
+
+    if (!category) {
+      setError('اختر تصنيف الحركة')
+      return
+    }
+
+    if (!accountId) {
+      setError('اختر الحساب المالي')
+      return
+    }
+
+    if (!amount || Number(amount) <= 0) {
+      setError('أدخل مبلغًا صحيحًا أكبر من صفر')
+      return
+    }
+
+    if (!date) {
+      setError('حدد تاريخ الحركة')
+      return
+    }
+
+    if (!description.trim()) {
+      setError('اكتب بيان الحركة')
+      return
+    }
+
+    const selectedAccount = activeAccounts.find(a => a.id === accountId)
+
+    if (!selectedAccount) {
+      setError('الحساب المختار غير متاح')
+      return
+    }
+
+    if (
+      kind === 'expense' &&
+      Number(selectedAccount.current_balance || 0) < Number(amount)
+    ) {
+      setError('رصيد الحساب الحالي غير كافٍ لهذا المصروف')
+      return
+    }
+
+    // التصنيف يُحفظ مع البيان؛ لا يوجد عمود تصنيف مستقل حاليًا
+    const fullDescription = `${category} - ${description.trim()}`
+
+    try {
+      await onSave({
+        kind,
+        amount: Number(amount),
+        accountId,
+        partyId: partyId || null,
+        date,
+        description: fullDescription,
+        notes: notes.trim() || null
+      })
+    } catch (e) {
+      setError(e.message || 'تعذر حفظ الحركة')
+    }
+  }
+
+  return (
+    <div className="transaction-modal-backdrop" onMouseDown={e => {
+      if (e.target === e.currentTarget && !saving) onClose()
+    }}>
+      <section className="transaction-modal" dir="rtl">
+
+        <div className="transaction-modal-head">
+          <div>
+            <span className="eyebrow">HOMIQ FINANCE</span>
+            <h2>تسجيل حركة مالية</h2>
+            <p>أدخل بيانات الحركة لمراجعتها وحفظها</p>
+          </div>
+
+          <button
+            type="button"
+            className="transaction-close"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="إغلاق"
+          >
+            <X size={21} />
+          </button>
+        </div>
+
+        <div className="transaction-kind-options">
+          <button
+            type="button"
+            className={`transaction-kind income ${kind === 'income' ? 'selected' : ''}`}
+            onClick={() => setKind('income')}
+            disabled={saving}
+          >
+            <span className="kind-icon">
+              <TrendingUp size={25} />
+            </span>
+            <span>
+              <b>فلوس داخلة</b>
+              <small>إيراد أو تحصيل</small>
+            </span>
+            {kind === 'income' && <CheckCircle2 size={19} />}
+          </button>
+
+          <button
+            type="button"
+            className={`transaction-kind expense ${kind === 'expense' ? 'selected' : ''}`}
+            onClick={() => setKind('expense')}
+            disabled={saving}
+          >
+            <span className="kind-icon">
+              <TrendingDown size={25} />
+            </span>
+            <span>
+              <b>فلوس خارجة</b>
+              <small>مصروف أو سداد</small>
+            </span>
+            {kind === 'expense' && <CheckCircle2 size={19} />}
+          </button>
+        </div>
+
+        <form className="transaction-form" onSubmit={submit}>
+
+          <div className="form-field">
+            <label>تصنيف الحركة *</label>
+            <select
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+              required
+              disabled={saving}
+            >
+              <option value="">اختر التصنيف</option>
+              {categories.map(item => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-field">
+            <label>المبلغ بالجنيه *</label>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              placeholder="مثال: 15000"
+              required
+              disabled={saving}
+            />
+          </div>
+
+          <div className="form-field">
+            <label>الحساب المالي *</label>
+            <select
+              value={accountId}
+              onChange={e => setAccountId(e.target.value)}
+              required
+              disabled={saving}
+            >
+              <option value="">اختر الحساب</option>
+              {activeAccounts.map(account => (
+                <option key={account.id} value={account.id}>
+                  {account.name} — الرصيد: {money(account.current_balance)}
+                </option>
+              ))}
+            </select>
+            {!activeAccounts.length && (
+              <small className="field-hint error-text">
+                لا توجد حسابات مالية نشطة
+              </small>
+            )}
+          </div>
+
+          <div className="form-field">
+            <label>التاريخ *</label>
+            <div className="input-with-icon">
+              <CalendarDays size={17} />
+              <input
+                type="date"
+                value={date}
+                onChange={e => setDate(e.target.value)}
+                required
+                disabled={saving}
+              />
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label>الطرف المرتبط (اختياري)</label>
+            <select
+              value={partyId}
+              onChange={e => setPartyId(e.target.value)}
+              disabled={saving}
+            >
+              <option value="">بدون طرف مرتبط</option>
+              {parties.map(party => (
+                <option key={party.id} value={party.id}>
+                  {party.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-field">
+            <label>البيان *</label>
+            <input
+              type="text"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="اكتب تفاصيل الحركة..."
+              required
+              disabled={saving}
+            />
+          </div>
+
+          <div className="form-field full-field">
+            <label>ملاحظات إضافية</label>
+            <textarea
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              placeholder="أي تفاصيل إضافية (اختياري)"
+              rows={3}
+              disabled={saving}
+            />
+          </div>
+
+          {error && (
+            <div className="alert error transaction-error">
+              <AlertCircle size={17} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="transaction-form-actions">
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={onClose}
+              disabled={saving}
+            >
+              إلغاء
+            </button>
+
+            <button
+              type="submit"
+              className={`save-transaction-btn ${kind}`}
+              disabled={saving || !activeAccounts.length}
+            >
+              {saving ? (
+                <>
+                  <RefreshCw size={17} className="spinning" />
+                  جاري الحفظ...
+                </>
+              ) : (
+                <>
+                  <Save size={17} />
+                  حفظ الحركة
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+// =====================================
 // MAIN APP
 // =====================================
 
@@ -149,7 +471,10 @@ function App() {
 
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [savingTransaction, setSavingTransaction] = useState(false)
+  const [transactionModal, setTransactionModal] = useState(false)
   const [notice, setNotice] = useState('')
+  const [noticeType, setNoticeType] = useState('error')
   const [search, setSearch] = useState('')
 
   // ===================================
@@ -173,7 +498,6 @@ function App() {
 
     const timeout = setTimeout(() => {
       if (!mounted || finished) return
-
       finished = true
       setChecking(false)
       setNotice('انتهت مهلة التحقق من الجلسة. حاول تحديث الصفحة.')
@@ -182,7 +506,6 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, newSession) => {
         if (!mounted) return
-
         finish()
         setSession(newSession)
         setChecking(false)
@@ -193,7 +516,6 @@ function App() {
     supabase.auth.getSession()
       .then(({ data, error }) => {
         if (!mounted || finished) return
-
         if (error) throw error
 
         finish()
@@ -203,7 +525,6 @@ function App() {
       })
       .catch(error => {
         if (!mounted || finished) return
-
         finish()
         setChecking(false)
         setNotice(error.message || 'تعذر الاتصال بخدمة تسجيل الدخول')
@@ -221,9 +542,7 @@ function App() {
   // ===================================
 
   useEffect(() => {
-    if (session) {
-      loadAll()
-    }
+    if (session) loadAll()
   }, [session])
 
   async function loadAll() {
@@ -284,18 +603,14 @@ function App() {
 
       results.forEach((result, index) => {
         if (result.error) {
-          throw new Error(
-            `${names[index]}: ${result.error.message}`
-          )
+          throw new Error(`${names[index]}: ${result.error.message}`)
         }
       })
 
       const [p, a, pa, t, o, d, tr] = results
 
       if (!p.data?.is_active) {
-        throw new Error(
-          'هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.'
-        )
+        throw new Error('هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.')
       }
 
       setProfile(p.data)
@@ -308,9 +623,56 @@ function App() {
 
     } catch (e) {
       setNotice(e.message || 'حدث خطأ أثناء تحميل البيانات')
+      setNoticeType('error')
     } finally {
       setLoading(false)
       setChecking(false)
+    }
+  }
+
+  // ===================================
+  // SAVE FINANCIAL TRANSACTION
+  // ===================================
+
+  async function saveTransaction(formData) {
+    if (!supabase || !session) {
+      throw new Error('الجلسة غير متاحة. سجل الدخول مرة أخرى.')
+    }
+
+    if (savingTransaction) return
+
+    setSavingTransaction(true)
+    setNotice('')
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'record_financial_transaction',
+        {
+          p_kind: formData.kind,
+          p_amount: formData.amount,
+          p_account_id: formData.accountId,
+          p_description: formData.description,
+          p_transaction_date: formData.date,
+          p_party_id: formData.partyId,
+          p_notes: formData.notes
+        }
+      )
+
+      if (error) throw error
+
+      // إعادة تحميل الأرصدة والحركات من قاعدة البيانات
+      await loadAll()
+
+      setTransactionModal(false)
+      setNotice(
+        `تم حفظ الحركة بنجاح. رقم الحركة: ${String(data).slice(0, 8)}`
+      )
+      setNoticeType('success')
+
+    } catch (e) {
+      throw new Error(e.message || 'حدث خطأ أثناء حفظ الحركة')
+    } finally {
+      setSavingTransaction(false)
     }
   }
 
@@ -325,6 +687,7 @@ function App() {
 
     if (error) {
       setNotice(error.message || 'تعذر تسجيل الخروج')
+      setNoticeType('error')
       return
     }
 
@@ -339,6 +702,7 @@ function App() {
     setTransfers([])
 
     setMobileMenu(false)
+    setTransactionModal(false)
   }
 
   // ===================================
@@ -348,49 +712,27 @@ function App() {
   const totalBalance = useMemo(
     () =>
       accounts.reduce(
-        (sum, account) =>
-          sum + Number(account.current_balance || 0),
+        (sum, account) => sum + Number(account.current_balance || 0),
         0
       ),
     [accounts]
   )
 
   const pendingReceivable = obligations
-    .filter(
-      x =>
-        x.direction === 'receivable' &&
-        x.status !== 'settled'
-    )
-    .reduce(
-      (sum, x) => sum + Number(x.amount || 0),
-      0
-    )
+    .filter(x => x.direction === 'receivable' && x.status !== 'settled')
+    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
 
   const pendingPayable = obligations
-    .filter(
-      x =>
-        x.direction === 'payable' &&
-        x.status !== 'settled'
-    )
-    .reduce(
-      (sum, x) => sum + Number(x.amount || 0),
-      0
-    )
+    .filter(x => x.direction === 'payable' && x.status !== 'settled')
+    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
 
-  // أسماء الأطراف والحسابات للعرض في الجداول
   const partyNames = useMemo(
-    () =>
-      Object.fromEntries(
-        parties.map(p => [p.id, p.name])
-      ),
+    () => Object.fromEntries(parties.map(p => [p.id, p.name])),
     [parties]
   )
 
   const accountNames = useMemo(
-    () =>
-      Object.fromEntries(
-        accounts.map(a => [a.id, a.name])
-      ),
+    () => Object.fromEntries(accounts.map(a => [a.id, a.name])),
     [accounts]
   )
 
@@ -402,8 +744,7 @@ function App() {
     (a.name || '').toLowerCase().includes(search.toLowerCase())
   )
 
-  const title =
-    nav.find(x => x.id === active)?.label || 'الرئيسية'
+  const title = nav.find(x => x.id === active)?.label || 'الرئيسية'
 
   function changePage(id) {
     setActive(id)
@@ -422,9 +763,7 @@ function App() {
           <AlertCircle />
           <h2>إعداد الاتصال يحتاج مراجعة</h2>
           <p>{connectionProblem}</p>
-          <small>
-            راجع متغيرات الاتصال في Cloudflare ثم أعد النشر.
-          </small>
+          <small>راجع متغيرات الاتصال في Cloudflare ثم أعد النشر.</small>
         </div>
       </div>
     )
@@ -464,8 +803,6 @@ function App() {
   return (
     <div className="app-shell">
 
-      {/* MOBILE OVERLAY */}
-
       {mobileMenu && (
         <button
           className="mobile-overlay"
@@ -474,12 +811,7 @@ function App() {
         />
       )}
 
-      {/* SIDEBAR */}
-
-      <aside
-        className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`}
-      >
-
+      <aside className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`}>
         <div className="side-brand">
           <div className="brand-mini">HQ</div>
 
@@ -497,19 +829,13 @@ function App() {
           </button>
         </div>
 
-        <div className="side-label">
-          القائمة الرئيسية
-        </div>
+        <div className="side-label">القائمة الرئيسية</div>
 
         <nav>
           {nav.map(item => (
             <button
               key={item.id}
-              className={
-                active === item.id
-                  ? 'nav-item active'
-                  : 'nav-item'
-              }
+              className={active === item.id ? 'nav-item active' : 'nav-item'}
               onClick={() => changePage(item.id)}
             >
               <item.icon size={19} />
@@ -520,7 +846,6 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-
           <div className="user-chip">
             <div className="avatar">
               {(profile?.full_name || 'H').slice(0, 1)}
@@ -536,18 +861,13 @@ function App() {
             <LogOut size={17} />
             تسجيل الخروج
           </button>
-
         </div>
       </aside>
-
-      {/* MAIN CONTENT */}
 
       <main className="main">
 
         <header className="topbar">
-
           <div className="topbar-title">
-
             <button
               className="mobile-menu-btn"
               onClick={() => setMobileMenu(true)}
@@ -557,12 +877,9 @@ function App() {
             </button>
 
             <div>
-              <p className="eyebrow">
-                HOMIQ FINANCE / WORKSPACE
-              </p>
+              <p className="eyebrow">HOMIQ FINANCE / WORKSPACE</p>
               <h2>{title}</h2>
             </div>
-
           </div>
 
           <div className="top-actions">
@@ -581,23 +898,28 @@ function App() {
               />
             </button>
           </div>
-
         </header>
 
         {notice && (
-          <div className="alert error page-alert">
-            <AlertCircle size={18} />
+          <div className={`alert ${noticeType} page-alert`}>
+            {noticeType === 'success'
+              ? <CheckCircle2 size={18} />
+              : <AlertCircle size={18} />}
             <span>{notice}</span>
+            <button
+              type="button"
+              className="notice-close"
+              onClick={() => setNotice('')}
+              aria-label="إغلاق التنبيه"
+            >
+              <X size={16} />
+            </button>
           </div>
         )}
 
         {loading && (
-          <div className="loading-line">
-            جاري تحديث البيانات...
-          </div>
+          <div className="loading-line">جاري تحديث البيانات...</div>
         )}
-
-        {/* DASHBOARD */}
 
         {active === 'dashboard' && (
           <Dashboard
@@ -611,21 +933,15 @@ function App() {
           />
         )}
 
-        {/* ACCOUNTS */}
-
         {active === 'accounts' && (
           <section className="panel">
-
             <PanelHead
               title="الحسابات المالية"
               subtitle="الخزنة والبنوك والمحافظ والعهد"
               count={accounts.length}
             />
 
-            <SearchBox
-              value={search}
-              onChange={setSearch}
-            />
+            <SearchBox value={search} onChange={setSearch} />
 
             <div className="table-wrap">
               <table>
@@ -644,36 +960,26 @@ function App() {
                       <td className="strong">{a.name}</td>
                       <td>{accountType(a.account_type)}</td>
                       <td>{money(a.opening_balance)}</td>
-                      <td className="gold-text">
-                        {money(a.current_balance)}
-                      </td>
+                      <td className="gold-text">{money(a.current_balance)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
 
-              {!filteredAccounts.length && (
-                <Empty text="لا توجد حسابات مالية" />
-              )}
+              {!filteredAccounts.length && <Empty text="لا توجد حسابات مالية" />}
             </div>
           </section>
         )}
 
-        {/* PARTIES */}
-
         {active === 'parties' && (
           <section className="panel">
-
             <PanelHead
               title="دليل الأطراف"
               subtitle="العملاء والموردون والملاك والموظفون"
               count={parties.length}
             />
 
-            <SearchBox
-              value={search}
-              onChange={setSearch}
-            />
+            <SearchBox value={search} onChange={setSearch} />
 
             <div className="table-wrap">
               <table>
@@ -698,18 +1004,13 @@ function App() {
                 </tbody>
               </table>
 
-              {!filteredParties.length && (
-                <Empty text="لا توجد أطراف مسجلة" />
-              )}
+              {!filteredParties.length && <Empty text="لا توجد أطراف مسجلة" />}
             </div>
           </section>
         )}
 
-        {/* TRANSACTIONS */}
-
         {active === 'transactions' && (
           <section className="panel">
-
             <PanelHead
               title="الحركات المالية"
               subtitle="سجل القيود والحركات المعتمدة"
@@ -734,33 +1035,22 @@ function App() {
                     <tr key={t.id}>
                       <td>{t.transaction_date || '—'}</td>
                       <td>{t.reference_no || '—'}</td>
-                      <td>{t.kind || '—'}</td>
+                      <td>{transactionKind(t.kind)}</td>
                       <td>{partyNames[t.party_id] || '—'}</td>
-                      <td className="gold-text">
-                        {money(t.amount)}
-                      </td>
-                      <td>
-                        <span className="status">
-                          {t.status || '—'}
-                        </span>
-                      </td>
+                      <td className="gold-text">{money(t.amount)}</td>
+                      <td><span className="status">{t.status || '—'}</span></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
 
-              {!transactions.length && (
-                <Empty text="لا توجد حركات مالية مسجلة" />
-              )}
+              {!transactions.length && <Empty text="لا توجد حركات مالية مسجلة" />}
             </div>
           </section>
         )}
 
-        {/* OBLIGATIONS */}
-
         {active === 'obligations' && (
           <section className="panel">
-
             <PanelHead
               title="المستحقات"
               subtitle="مبالغ مستحقة لنا أو علينا"
@@ -769,29 +1059,14 @@ function App() {
 
             <DataTable
               rows={obligations}
-              columns={[
-                'title',
-                'direction',
-                'amount',
-                'due_date',
-                'status'
-              ]}
-              labels={[
-                'البيان',
-                'الاتجاه',
-                'المبلغ',
-                'تاريخ الاستحقاق',
-                'الحالة'
-              ]}
+              columns={['title', 'direction', 'amount', 'due_date', 'status']}
+              labels={['البيان', 'الاتجاه', 'المبلغ', 'تاريخ الاستحقاق', 'الحالة']}
             />
           </section>
         )}
 
-        {/* DEPOSITS */}
-
         {active === 'deposits' && (
           <section className="panel">
-
             <PanelHead
               title="سجل العربون"
               subtitle="العربون التزام مستقل ولا يُسجل إيرادًا تلقائيًا"
@@ -800,27 +1075,14 @@ function App() {
 
             <DataTable
               rows={deposits}
-              columns={[
-                'description',
-                'amount',
-                'deposit_date',
-                'status'
-              ]}
-              labels={[
-                'البيان',
-                'المبلغ',
-                'التاريخ',
-                'الحالة'
-              ]}
+              columns={['description', 'amount', 'deposit_date', 'status']}
+              labels={['البيان', 'المبلغ', 'التاريخ', 'الحالة']}
             />
           </section>
         )}
 
-        {/* TRANSFERS */}
-
         {active === 'transfers' && (
           <section className="panel">
-
             <PanelHead
               title="التحويلات بين الحسابات"
               subtitle="حركة نقدية بين حسابات الشركة"
@@ -843,24 +1105,16 @@ function App() {
                   {transfers.map(t => (
                     <tr key={t.id}>
                       <td>{t.transfer_date || '—'}</td>
-                      <td>
-                        {accountNames[t.from_account_id] || '—'}
-                      </td>
-                      <td>
-                        {accountNames[t.to_account_id] || '—'}
-                      </td>
-                      <td className="gold-text">
-                        {money(t.amount)}
-                      </td>
+                      <td>{accountNames[t.from_account_id] || '—'}</td>
+                      <td>{accountNames[t.to_account_id] || '—'}</td>
+                      <td className="gold-text">{money(t.amount)}</td>
                       <td>{t.description || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
 
-              {!transfers.length && (
-                <Empty text="لا توجد تحويلات مسجلة" />
-              )}
+              {!transfers.length && <Empty text="لا توجد تحويلات مسجلة" />}
             </div>
           </section>
         )}
@@ -870,8 +1124,37 @@ function App() {
           <span>•</span>
           نسخة أولية للمراجعة التشغيلية
         </footer>
-
       </main>
+
+      {/* FLOATING ACTION BUTTON */}
+
+      <button
+        type="button"
+        className="floating-transaction-btn"
+        onClick={() => {
+          setNotice('')
+          setTransactionModal(true)
+        }}
+        aria-label="تسجيل حركة مالية جديدة"
+        title="تسجيل حركة مالية"
+      >
+        <Plus size={25} />
+        <span>تسجيل حركة</span>
+      </button>
+
+      {/* TRANSACTION MODAL */}
+
+      {transactionModal && (
+        <TransactionModal
+          accounts={accounts}
+          parties={parties}
+          saving={savingTransaction}
+          onClose={() => {
+            if (!savingTransaction) setTransactionModal(false)
+          }}
+          onSave={saveTransaction}
+        />
+      )}
     </div>
   )
 }
@@ -891,14 +1174,11 @@ function Dashboard({
 }) {
   return (
     <div className="content">
-
       <div className="welcome">
         <div>
           <p className="eyebrow">FINANCIAL OVERVIEW</p>
           <h1>متابعة الوضع المالي</h1>
-          <p>
-            نظرة عامة على الحسابات والحركات المسجلة في النظام.
-          </p>
+          <p>نظرة عامة على الحسابات والحركات المسجلة في النظام.</p>
         </div>
 
         <div className="welcome-icon">
@@ -907,7 +1187,6 @@ function Dashboard({
       </div>
 
       <div className="stats-grid">
-
         <Stat
           icon={Wallet}
           label="إجمالي أرصدة الحسابات"
@@ -935,11 +1214,9 @@ function Dashboard({
           value={parties.length}
           hint="في دليل الأطراف"
         />
-
       </div>
 
       <section className="panel">
-
         <PanelHead
           title="آخر الحركات"
           subtitle="أحدث 100 حركة مسجلة"
@@ -964,27 +1241,20 @@ function Dashboard({
                 <tr key={t.id}>
                   <td>{t.transaction_date || '—'}</td>
                   <td>{t.reference_no || '—'}</td>
-                  <td>{t.kind || '—'}</td>
+                  <td>{transactionKind(t.kind)}</td>
                   <td>{partyNames[t.party_id] || '—'}</td>
                   <td>{money(t.amount)}</td>
-                  <td>
-                    <span className="status">
-                      {t.status || '—'}
-                    </span>
-                  </td>
+                  <td><span className="status">{t.status || '—'}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          {!transactions.length && (
-            <Empty text="لسه مفيش حركات مالية مسجلة." />
-          )}
+          {!transactions.length && <Empty text="لسه مفيش حركات مالية مسجلة." />}
         </div>
       </section>
 
       <div className="bottom-grid">
-
         <div className="mini-panel">
           <Landmark />
           <b>الحسابات المالية</b>
@@ -998,7 +1268,6 @@ function Dashboard({
           <strong>{transactions.length}</strong>
           <small>إجمالي الحركات الظاهرة</small>
         </div>
-
       </div>
     </div>
   )
@@ -1015,7 +1284,6 @@ function Stat({ icon: Icon, label, value, hint }) {
         <span>{label}</span>
         <Icon size={19} />
       </div>
-
       <strong>{value}</strong>
       <small>{hint}</small>
     </div>
@@ -1029,7 +1297,6 @@ function PanelHead({ title, subtitle, count }) {
         <h3>{title}</h3>
         <p>{subtitle}</p>
       </div>
-
       <span className="count">{count} سجل</span>
     </div>
   )
@@ -1048,7 +1315,6 @@ function SearchBox({ value, onChange }) {
   return (
     <div className="search-box">
       <Search size={17} />
-
       <input
         value={value}
         onChange={e => onChange(e.target.value)}
@@ -1064,9 +1330,7 @@ function DataTable({ rows, columns, labels }) {
       <table>
         <thead>
           <tr>
-            {labels.map(label => (
-              <th key={label}>{label}</th>
-            ))}
+            {labels.map(label => <th key={label}>{label}</th>)}
           </tr>
         </thead>
 
@@ -1085,9 +1349,7 @@ function DataTable({ rows, columns, labels }) {
         </tbody>
       </table>
 
-      {!rows.length && (
-        <Empty text="لا توجد سجلات حتى الآن" />
-      )}
+      {!rows.length && <Empty text="لا توجد سجلات حتى الآن" />}
     </div>
   )
 }
@@ -1095,6 +1357,13 @@ function DataTable({ rows, columns, labels }) {
 // =====================================
 // LABELS
 // =====================================
+
+function transactionKind(value) {
+  return ({
+    income: 'إيراد',
+    expense: 'مصروف'
+  })[value] || value || '—'
+}
 
 function accountType(value) {
   return ({
