@@ -1920,3 +1920,186 @@ tbody tr:hover {
     font-size: 11px;
   }
 }
+
+
+/* =====================================
+   MULTI-ACCOUNT EXPENSE SPLIT
+===================================== */
+
+.account-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.split-mode-toggle,
+.add-split-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 11px;
+  color: var(--gold-light);
+  background: rgba(201, 183, 124, 0.09);
+  border: 1px solid rgba(201, 183, 124, 0.35);
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.split-mode-toggle:hover,
+.add-split-btn:hover {
+  background: rgba(201, 183, 124, 0.17);
+  border-color: var(--gold);
+}
+
+.split-mode-toggle:disabled,
+.add-split-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.account-splits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: rgba(18, 23, 37, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.split-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.split-intro strong {
+  color: var(--gold-light);
+  white-space: nowrap;
+}
+
+.account-split-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(120px, 0.8fr) 30px;
+  align-items: end;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.account-split-row .form-field {
+  gap: 6px;
+}
+
+.account-split-row .form-field label {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.account-split-row .field-hint {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.remove-split-btn {
+  width: 30px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  color: #f08a91;
+  background: rgba(227, 109, 117, 0.1);
+  border: 1px solid rgba(227, 109, 117, 0.25);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.remove-split-btn:hover {
+  background: rgba(227, 109, 117, 0.2);
+}
+
+.split-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.split-remaining {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.split-remaining strong {
+  color: #f08a91;
+  font-size: 13px;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.split-remaining.complete strong {
+  color: var(--green);
+}
+
+@media (max-width: 560px) {
+  .account-splits {
+    padding: 10px;
+  }
+
+  .account-split-row {
+    grid-template-columns: minmax(0, 1fr) 30px;
+    gap: 8px;
+  }
+
+  .account-split-row .form-field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .account-split-row .split-amount-field {
+    grid-column: 1;
+  }
+
+  .account-split-row .remove-split-btn {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .split-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .split-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .split-remaining {
+    justify-content: space-between;
+    padding-top: 7px;
+  }
+}
+
+.action-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
