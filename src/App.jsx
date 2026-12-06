@@ -1,1543 +1,1922 @@
 
-import { useEffect, useMemo, useState } from 'react'
-import {
-  LayoutDashboard,
-  Wallet,
-  Users,
-  ArrowLeftRight,
-  FileText,
-  LogOut,
-  RefreshCw,
-  Search,
-  AlertCircle,
-  CheckCircle2,
-  Building2,
-  CircleDollarSign,
-  ReceiptText,
-  Landmark,
-  ShieldCheck,
-  Menu,
-  X,
-  ChevronLeft,
-  Plus,
-  TrendingUp,
-  TrendingDown,
-  Save,
-  CalendarDays,
-  Pencil,
-  Trash2,
-  UserPlus,
-  HandCoins
-} from 'lucide-react'
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
-import { supabase, connectionProblem } from './supabase'
+/* =====================================
+   ROOT
+===================================== */
 
-const money = value =>
-  new Intl.NumberFormat('ar-EG', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
-  }).format(Number(value || 0))
+:root {
+  font-family: 'Cairo', sans-serif;
+  color: #f0f0db;
+  background: #171c2c;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  --bg: #171c2c;
+  --sidebar: #20263a;
+  --panel: #252c40;
+  --panel-light: #2d354b;
+  --border: rgba(225, 217, 188, 0.12);
+  --gold: #c9b77c;
+  --gold-light: #e1d9bc;
+  --text: #f0f0db;
+  --muted: #aab2c2;
+  --green: #35b982;
+  --red: #e36d75;
+  --blue: #8499bd;
+  --radius: 16px;
+  --sidebar-width: 258px;
 }
 
-const nav = [
-  { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
-  { id: 'accounts', label: 'الحسابات المالية', icon: Wallet },
-  { id: 'parties', label: 'الأطراف', icon: Users },
-  { id: 'transactions', label: 'الحركات المالية', icon: ReceiptText },
-  { id: 'expenses', label: 'المصروفات', icon: TrendingDown },
-  { id: 'advances', label: 'سلف الموظفين', icon: HandCoins },
-  { id: 'obligations', label: 'المستحقات', icon: FileText },
-  { id: 'deposits', label: 'العربون', icon: CircleDollarSign },
-  { id: 'transfers', label: 'التحويلات', icon: ArrowLeftRight }
-]
+* {
+  box-sizing: border-box;
+}
 
-const incomeTypes = [
-  'عمولة بيع',
-  'عمولة تسويق',
-  'تحصيل من عميل',
-  'استرداد مبلغ',
-  'إيراد آخر'
-]
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
 
-const expenseTypes = [
-  'رواتب وعمولات موظفين',
-  'إيجار ومرافق',
-  'إعلانات وتسويق',
-  'مصروفات تشغيل',
-  'ضيافة وانتقالات',
-  'مصروفات إدارية',
-  'مصروفات أخرى'
-]
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg);
+  direction: rtl;
+}
 
-// =====================================
-// LOGIN
-// =====================================
+body,
+button,
+input,
+select,
+textarea {
+  font-family: 'Cairo', sans-serif;
+}
 
-function Login({ onLogin }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+button,
+input,
+select,
+textarea {
+  font-size: 14px;
+}
 
-  async function submit(e) {
-    e.preventDefault()
-    if (!supabase) return
+button {
+  cursor: pointer;
+}
 
-    setBusy(true)
-    setError('')
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
 
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
-      })
+button,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
 
-      if (error) throw error
-      onLogin(data.session)
-    } catch (e) {
-      setError(e.message || 'تعذر تسجيل الدخول')
-    } finally {
-      setBusy(false)
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--gold);
+  color: #171c2c;
+}
+
+/* =====================================
+   GLOBAL
+===================================== */
+
+.muted {
+  color: var(--muted);
+}
+
+.eyebrow {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  margin: 0 0 7px;
+}
+
+.gold-text {
+  color: var(--gold-light) !important;
+  font-weight: 800;
+}
+
+.strong {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.center-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text);
+  padding: 24px;
+  text-align: center;
+}
+
+.notice-card {
+  width: min(480px, 100%);
+  padding: 35px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.notice-card svg {
+  color: var(--gold);
+  width: 36px;
+  height: 36px;
+}
+
+.notice-card h2 {
+  font-size: 21px;
+}
+
+.notice-card p,
+.notice-card small {
+  color: var(--muted);
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.loader {
+  width: 35px;
+  height: 35px;
+  border: 3px solid rgba(225, 217, 188, 0.15);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinning {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =====================================
+   LOGIN
+===================================== */
+
+.login-shell {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 25px;
+  background:
+    radial-gradient(
+      circle at 20% 20%,
+      rgba(201, 183, 124, 0.09),
+      transparent 35%
+    ),
+    var(--bg);
+}
+
+.login-card {
+  width: min(430px, 100%);
+  padding: 38px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.3);
+}
+
+.brand-mark {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  background: var(--gold);
+  color: #20263a;
+  font-size: 23px;
+  font-weight: 900;
+  margin-bottom: 23px;
+}
+
+.login-card h1 {
+  font-size: 31px;
+  margin: 5px 0;
+}
+
+.login-card h1 span {
+  color: var(--gold);
+}
+
+.login-card > p {
+  color: var(--muted);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 27px;
+}
+
+.login-form label,
+.form-field label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.login-form input,
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  min-width: 0;
+  background: #1c2234;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 12px 14px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login-form input:focus,
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(201, 183, 124, 0.09);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #778096;
+}
+
+.login-form input {
+  margin-bottom: 9px;
+}
+
+.primary {
+  background: var(--gold);
+  color: #20263a;
+  border: none;
+  border-radius: 10px;
+  padding: 13px 18px;
+  font-weight: 900;
+  transition: 0.2s;
+}
+
+.primary:hover {
+  background: var(--gold-light);
+  transform: translateY(-1px);
+}
+
+.full {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.login-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.login-foot svg {
+  color: var(--green);
+}
+
+.auth-notice {
+  position: fixed;
+  z-index: 10;
+  top: 15px;
+  left: 15px;
+  right: 15px;
+  max-width: 500px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #39282f;
+  color: #ffc4c8;
+  padding: 13px 16px;
+  border-radius: 10px;
+}
+
+/* =====================================
+   APP LAYOUT
+===================================== */
+
+.app-shell {
+  min-height: 100vh;
+  direction: rtl;
+}
+
+.sidebar {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--sidebar-width);
+  background: var(--sidebar);
+  border-left: 1px solid var(--border);
+  padding: 24px 17px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.side-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 7px 27px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand-mini {
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--gold);
+  color: #20263a;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.side-brand b {
+  font-size: 16px;
+  display: block;
+}
+
+.side-brand em {
+  color: var(--gold);
+  font-style: normal;
+}
+
+.side-brand small {
+  display: block;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+  margin-top: 3px;
+}
+
+.side-label {
+  color: #7f8aa1;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 25px 11px 12px;
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.nav-item {
+  width: 100%;
+  min-height: 47px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: #aab2c2;
+  text-align: right;
+  transition: 0.2s;
+}
+
+.nav-item span {
+  flex: 1;
+  font-weight: 600;
+}
+
+.nav-item:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.nav-item.active {
+  color: var(--gold-light);
+  background: rgba(201, 183, 124, 0.11);
+  border-color: rgba(201, 183, 124, 0.16);
+}
+
+.nav-item.active > svg:first-child {
+  color: var(--gold);
+}
+
+.nav-arrow {
+  opacity: 0;
+  transition: 0.2s;
+}
+
+.nav-item.active .nav-arrow {
+  opacity: 0.8;
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+  padding-top: 25px;
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #20263a;
+  font-weight: 900;
+}
+
+.user-chip > div:last-child {
+  min-width: 0;
+}
+
+.user-chip b {
+  display: block;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.logout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 11px;
+  padding: 12px;
+  color: #e48c91;
+  background: rgba(227, 109, 117, 0.07);
+  border: 1px solid rgba(227, 109, 117, 0.13);
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.logout:hover {
+  background: rgba(227, 109, 117, 0.15);
+}
+
+.mobile-close,
+.mobile-menu-btn,
+.mobile-overlay {
+  display: none;
+}
+
+/* =====================================
+   MAIN
+===================================== */
+
+.main {
+  margin-right: var(--sidebar-width);
+  min-height: 100vh;
+  padding: 0 34px 25px;
+  min-width: 0;
+}
+
+.topbar {
+  min-height: 91px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 27px;
+}
+
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.topbar h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.topbar .eyebrow {
+  font-size: 9px;
+  margin-bottom: 2px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+}
+
+.live-dot {
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.live-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 9px rgba(53, 185, 130, 0.5);
+}
+
+.icon-btn {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.icon-btn:hover {
+  background: var(--panel-light);
+}
+
+/* =====================================
+   CONTENT
+===================================== */
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 23px;
+}
+
+.welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 27px 30px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(
+      110deg,
+      rgba(201, 183, 124, 0.08),
+      transparent 55%
+    ),
+    var(--panel);
+}
+
+.welcome h1 {
+  margin: 5px 0;
+  font-size: 25px;
+}
+
+.welcome p:last-child {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.welcome-icon {
+  width: 65px;
+  height: 65px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  color: var(--gold);
+  background: rgba(201, 183, 124, 0.1);
+  border: 1px solid rgba(201, 183, 124, 0.16);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.stat-card {
+  min-width: 0;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  transition: 0.2s;
+}
+
+.stat-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(201, 183, 124, 0.3);
+}
+
+.stat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stat-top svg {
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.stat-card > strong {
+  display: block;
+  margin: 17px 0 6px;
+  font-size: clamp(17px, 1.6vw, 23px);
+  overflow-wrap: anywhere;
+}
+
+.stat-card > small {
+  color: #8e9aaf;
+  font-size: 10px;
+}
+
+/* =====================================
+   PANELS AND TABLES
+===================================== */
+
+.panel {
+  min-width: 0;
+  padding: 23px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.panel-head h3 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+
+.panel-head p {
+  color: var(--muted);
+  font-size: 11px;
+  margin: 0;
+}
+
+.count {
+  flex-shrink: 0;
+  color: var(--gold);
+  font-size: 11px;
+  background: rgba(201, 183, 124, 0.09);
+  border: 1px solid rgba(201, 183, 124, 0.14);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(330px, 100%);
+  margin-bottom: 17px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #1d2335;
+  color: var(--muted);
+}
+
+.search-box input {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 0;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  scrollbar-width: thin;
+  scrollbar-color: #59627a #20263a;
+}
+
+table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+th,
+td {
+  padding: 14px 15px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+th {
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--gold);
+  font-weight: 800;
+}
+
+td {
+  color: #c5cada;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.status {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(53, 185, 130, 0.09);
+  color: #6ed6a9;
+  font-size: 10px;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 15px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.empty svg {
+  color: var(--gold);
+}
+
+.bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.mini-panel {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 19px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.mini-panel > svg {
+  color: var(--gold);
+}
+
+.mini-panel b {
+  font-size: 12px;
+}
+
+.mini-panel strong {
+  font-size: 20px;
+  color: var(--gold-light);
+}
+
+.mini-panel small {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* =====================================
+   ALERTS
+===================================== */
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.alert.error {
+  background: rgba(227, 109, 117, 0.1);
+  border: 1px solid rgba(227, 109, 117, 0.22);
+  color: #ffadb2;
+}
+
+.alert.success {
+  background: rgba(53, 185, 130, 0.1);
+  border: 1px solid rgba(53, 185, 130, 0.22);
+  color: #82e0b5;
+}
+
+.page-alert {
+  margin: -10px 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.page-alert span {
+  flex: 1;
+}
+
+.notice-close {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 3px;
+}
+
+.loading-line {
+  color: var(--gold);
+  font-size: 11px;
+  margin: -10px 0 15px;
+}
+
+.error-text {
+  color: #ff9ca4 !important;
+}
+
+/* =====================================
+   FOOTER
+===================================== */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #7f8aa1;
+  font-size: 10px;
+  padding: 28px 10px 10px;
+}
+
+.footer span {
+  color: var(--gold);
+}
+
+/* =====================================
+   FLOATING ACTION BUTTON
+===================================== */
+
+.floating-transaction-btn {
+  position: fixed;
+  z-index: 150;
+  left: 28px;
+  bottom: 27px;
+  min-height: 55px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 22px;
+  color: #20263a;
+  background: var(--gold);
+  border: 0;
+  border-radius: 50px;
+  font-weight: 900;
+  box-shadow: 0 9px 30px rgba(0, 0, 0, 0.3);
+  transition: 0.2s;
+}
+
+.floating-transaction-btn:hover {
+  background: var(--gold-light);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
+}
+
+.floating-transaction-btn svg {
+  flex-shrink: 0;
+}
+
+/* =====================================
+   TRANSACTION MODAL
+===================================== */
+
+.transaction-modal-backdrop {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  background: rgba(5, 8, 17, 0.78);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.transaction-modal {
+  width: min(650px, 100%);
+  max-height: min(90vh, 850px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #252c40;
+  border: 1px solid rgba(225, 217, 188, 0.18);
+  border-radius: 20px;
+  box-shadow: 0 30px 100px rgba(0, 0, 0, 0.5);
+  scrollbar-width: thin;
+  scrollbar-color: #69728a #252c40;
+}
+
+.transaction-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 23px 25px;
+  background: #252c40;
+  border-bottom: 1px solid var(--border);
+}
+
+.transaction-modal-head h2 {
+  margin: 4px 0;
+  font-size: 21px;
+}
+
+.transaction-modal-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.transaction-close {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: #1c2234;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.transaction-close:hover {
+  color: var(--red);
+}
+
+.transaction-kind-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+  padding: 20px 25px;
+}
+
+.transaction-kind {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 15px;
+  text-align: right;
+  color: var(--text);
+  background: #1e2537;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  transition: 0.2s;
+}
+
+.transaction-kind .kind-icon {
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+}
+
+.transaction-kind.income .kind-icon {
+  color: var(--green);
+  background: rgba(53, 185, 130, 0.11);
+}
+
+.transaction-kind.expense .kind-icon {
+  color: var(--red);
+  background: rgba(227, 109, 117, 0.11);
+}
+
+.transaction-kind > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.transaction-kind b {
+  display: block;
+  font-size: 13px;
+}
+
+.transaction-kind small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+.transaction-kind.income.selected {
+  border-color: var(--green);
+  background: rgba(53, 185, 130, 0.08);
+}
+
+.transaction-kind.expense.selected {
+  border-color: var(--red);
+  background: rgba(227, 109, 117, 0.08);
+}
+
+.transaction-kind.income.selected > svg:last-child {
+  color: var(--green);
+}
+
+.transaction-kind.expense.selected > svg:last-child {
+  color: var(--red);
+}
+
+.transaction-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  padding: 0 25px 25px;
+}
+
+.form-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.form-field select {
+  appearance: auto;
+  cursor: pointer;
+}
+
+.form-field select option {
+  background: #252c40;
+  color: var(--text);
+}
+
+.form-field textarea {
+  resize: vertical;
+  min-height: 85px;
+  line-height: 1.7;
+}
+
+.full-field {
+  grid-column: 1 / -1;
+}
+
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-icon > svg {
+  position: absolute;
+  right: 12px;
+  color: var(--gold);
+  pointer-events: none;
+}
+
+.input-with-icon input {
+  padding-right: 39px;
+  color-scheme: dark;
+}
+
+.field-hint {
+  font-size: 10px;
+}
+
+.transaction-error {
+  grid-column: 1 / -1;
+}
+
+.transaction-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 7px;
+}
+
+.secondary-btn,
+.save-transaction-btn {
+  min-height: 45px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-weight: 800;
+  transition: 0.2s;
+}
+
+.secondary-btn {
+  color: var(--muted);
+  background: #1c2234;
+  border: 1px solid var(--border);
+}
+
+.secondary-btn:hover {
+  color: var(--text);
+  background: #30384e;
+}
+
+.save-transaction-btn {
+  color: #182131;
+  background: var(--gold);
+  border: 0;
+}
+
+.save-transaction-btn:hover {
+  background: var(--gold-light);
+}
+
+.save-transaction-btn.income {
+  background: var(--green);
+  color: #09271d;
+}
+
+.save-transaction-btn.income:hover {
+  background: #61d6a5;
+}
+
+.save-transaction-btn.expense {
+  background: var(--red);
+  color: #301316;
+}
+
+.save-transaction-btn.expense:hover {
+  background: #f18c93;
+}
+
+/* =====================================
+   TABLET
+===================================== */
+
+@media (max-width: 1100px) {
+  :root {
+    --sidebar-width: 225px;
+  }
+
+  .main {
+    padding-right: 25px;
+    padding-left: 25px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-card > strong {
+    font-size: 21px;
+  }
+}
+
+/* =====================================
+   MOBILE DRAWER
+===================================== */
+
+@media (max-width: 760px) {
+  :root {
+    --sidebar-width: 280px;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  .sidebar {
+    z-index: 500;
+    width: min(290px, 86vw);
+    right: 0;
+    left: auto;
+    transform: translateX(110%);
+    visibility: hidden;
+    transition:
+      transform 0.28s ease,
+      visibility 0.28s ease;
+    box-shadow: -15px 0 45px rgba(0, 0, 0, 0.35);
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .mobile-overlay {
+    display: block;
+    position: fixed;
+    z-index: 450;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(3, 6, 14, 0.7);
+    border: 0;
+    backdrop-filter: blur(3px);
+  }
+
+  .mobile-close {
+    width: 35px;
+    height: 35px;
+    margin-right: auto;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+
+  .main {
+    margin-right: 0;
+    padding: 0 18px 105px;
+    width: 100%;
+  }
+
+  .topbar {
+    min-height: 75px;
+    margin-bottom: 19px;
+  }
+
+  .mobile-menu-btn {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--gold);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .topbar h2 {
+    font-size: 19px;
+  }
+
+  .topbar .eyebrow {
+    font-size: 8px;
+  }
+
+  .top-actions {
+    gap: 10px;
+  }
+
+  .live-dot {
+    font-size: 10px;
+  }
+
+  .icon-btn {
+    width: 37px;
+    height: 37px;
+  }
+
+  .welcome {
+    padding: 21px;
+  }
+
+  .welcome h1 {
+    font-size: 20px;
+  }
+
+  .welcome p:last-child {
+    font-size: 11px;
+    line-height: 1.8;
+  }
+
+  .welcome-icon {
+    width: 50px;
+    height: 50px;
+  }
+
+  .stats-grid {
+    gap: 10px;
+  }
+
+  .stat-card {
+    padding: 15px;
+  }
+
+  .stat-top {
+    font-size: 10px;
+  }
+
+  .stat-card > strong {
+    font-size: 17px;
+    margin-top: 13px;
+  }
+
+  .stat-card > small {
+    font-size: 9px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .panel-head {
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  .panel-head h3 {
+    font-size: 15px;
+  }
+
+  .panel-head p {
+    font-size: 10px;
+    line-height: 1.7;
+  }
+
+  .count {
+    font-size: 9px;
+    padding: 5px 7px;
+  }
+
+  .bottom-grid {
+    gap: 10px;
+  }
+
+  .mini-panel {
+    padding: 13px;
+    grid-template-columns: 25px 1fr auto;
+    gap: 7px;
+  }
+
+  .mini-panel b {
+    font-size: 10px;
+  }
+
+  .mini-panel strong {
+    font-size: 17px;
+  }
+
+  .mini-panel small {
+    font-size: 9px;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .floating-transaction-btn {
+    z-index: 200;
+    left: 16px;
+    bottom: max(17px, env(safe-area-inset-bottom));
+    min-height: 52px;
+    padding: 0 19px;
+    gap: 8px;
+    font-size: 12px;
+    box-shadow: 0 7px 25px rgba(0, 0, 0, 0.45);
+  }
+
+  .transaction-modal-backdrop {
+    z-index: 600;
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .transaction-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: modalUp 0.25s ease-out;
+  }
+
+  @keyframes modalUp {
+    from {
+      transform: translateY(35px);
+      opacity: 0.5;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
     }
   }
 
-  return (
-    <main className="login-shell">
-      <section className="login-card">
-        <div className="brand-mark">HQ</div>
-        <p className="eyebrow">HOMIQ • INTERNAL SYSTEM</p>
-        <h1>HomiQ <span>Finance</span></h1>
-        <p className="muted">النظام المالي الداخلي للشركة</p>
-
-        <form onSubmit={submit} className="login-form">
-          <label>البريد الإلكتروني</label>
-          <input
-            type="email"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            placeholder="name@example.com"
-            required
-            autoComplete="username"
-          />
-
-          <label>كلمة المرور</label>
-          <input
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder="••••••••"
-            required
-            autoComplete="current-password"
-          />
-
-          {error && (
-            <div className="alert error">
-              <AlertCircle size={17} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <button className="primary full" disabled={busy}>
-            {busy ? 'جاري تسجيل الدخول...' : 'تسجيل الدخول'}
-          </button>
-        </form>
-
-        <div className="login-foot">
-          <ShieldCheck size={15} />
-          دخول مخصص للمستخدمين المعتمدين فقط
-        </div>
-      </section>
-    </main>
-  )
-}
-
-// =====================================
-// TRANSACTION MODAL
-// =====================================
-
-function TransactionModal({
-  accounts,
-  parties,
-  onClose,
-  onSave,
-  saving,
-  initialTransaction = null
-}) {
-  const initialParts = (initialTransaction?.description || '').split(' - ')
-  const [kind, setKind] = useState(initialTransaction?.kind || 'income')
-  const [category, setCategory] = useState(initialTransaction ? (initialParts.length > 1 ? initialParts.shift() : (initialTransaction.kind === 'income' ? incomeTypes[0] : expenseTypes[0])) : '')
-  const [amount, setAmount] = useState(initialTransaction?.amount != null ? String(initialTransaction.amount) : '')
-  const [accountId, setAccountId] = useState(initialTransaction?.account_id || '')
-  const [partyId, setPartyId] = useState(initialTransaction?.party_id || '')
-  const [date, setDate] = useState(initialTransaction?.transaction_date || today())
-  const [description, setDescription] = useState(initialTransaction ? (initialParts.length ? initialParts.join(' - ') : initialTransaction.description || '') : '')
-  const [notes, setNotes] = useState(initialTransaction?.notes || '')
-  const [error, setError] = useState('')
-
-  const activeAccounts = accounts.filter(a => a.is_active !== false)
-  const categories = kind === 'income' ? incomeTypes : expenseTypes
-
-  useEffect(() => {
-    setCategory('')
-  }, [kind])
-
-  useEffect(() => {
-    if (!accountId && activeAccounts.length) {
-      setAccountId(activeAccounts[0].id)
-    }
-  }, [accounts])
-
-  async function submit(e) {
-    e.preventDefault()
-    setError('')
-
-    if (!category) {
-      setError('اختر تصنيف الحركة')
-      return
-    }
-
-    if (!accountId) {
-      setError('اختر الحساب المالي')
-      return
-    }
-
-    if (!amount || Number(amount) <= 0) {
-      setError('أدخل مبلغًا صحيحًا أكبر من صفر')
-      return
-    }
-
-    if (!date) {
-      setError('حدد تاريخ الحركة')
-      return
-    }
-
-    if (!description.trim()) {
-      setError('اكتب بيان الحركة')
-      return
-    }
-
-    const selectedAccount = activeAccounts.find(a => a.id === accountId)
-
-    if (!selectedAccount) {
-      setError('الحساب المختار غير متاح')
-      return
-    }
-
-    if (
-      kind === 'expense' &&
-      Number(selectedAccount.current_balance || 0) < Number(amount)
-    ) {
-      setError('رصيد الحساب الحالي غير كافٍ لهذا المصروف')
-      return
-    }
-
-    // التصنيف يُحفظ مع البيان؛ لا يوجد عمود تصنيف مستقل حاليًا
-    const fullDescription = `${category} - ${description.trim()}`
-
-    try {
-      await onSave({
-        kind,
-        amount: Number(amount),
-        accountId,
-        partyId: partyId || null,
-        date,
-        description: fullDescription,
-        notes: notes.trim() || null
-      })
-    } catch (e) {
-      setError(e.message || 'تعذر حفظ الحركة')
-    }
+  .transaction-modal-head {
+    padding: 17px 18px;
   }
 
-  return (
-    <div className="transaction-modal-backdrop" onMouseDown={e => {
-      if (e.target === e.currentTarget && !saving) onClose()
-    }}>
-      <section className="transaction-modal" dir="rtl">
-
-        <div className="transaction-modal-head">
-          <div>
-            <span className="eyebrow">HOMIQ FINANCE</span>
-            <h2>{initialTransaction ? 'تعديل الحركة المالية' : 'تسجيل حركة مالية'}</h2>
-            <p>{initialTransaction ? 'راجع البيانات وعدّل المطلوب ثم احفظ' : 'أدخل بيانات الحركة لمراجعتها وحفظها'}</p>
-          </div>
-
-          <button
-            type="button"
-            className="transaction-close"
-            onClick={onClose}
-            disabled={saving}
-            aria-label="إغلاق"
-          >
-            <X size={21} />
-          </button>
-        </div>
-
-        <div className="transaction-kind-options">
-          <button
-            type="button"
-            className={`transaction-kind income ${kind === 'income' ? 'selected' : ''}`}
-            onClick={() => setKind('income')}
-            disabled={saving}
-          >
-            <span className="kind-icon">
-              <TrendingUp size={25} />
-            </span>
-            <span>
-              <b>فلوس داخلة</b>
-              <small>إيراد أو تحصيل</small>
-            </span>
-            {kind === 'income' && <CheckCircle2 size={19} />}
-          </button>
-
-          <button
-            type="button"
-            className={`transaction-kind expense ${kind === 'expense' ? 'selected' : ''}`}
-            onClick={() => setKind('expense')}
-            disabled={saving}
-          >
-            <span className="kind-icon">
-              <TrendingDown size={25} />
-            </span>
-            <span>
-              <b>فلوس خارجة</b>
-              <small>مصروف أو سداد</small>
-            </span>
-            {kind === 'expense' && <CheckCircle2 size={19} />}
-          </button>
-        </div>
-
-        <form className="transaction-form" onSubmit={submit}>
-
-          <div className="form-field">
-            <label>تصنيف الحركة *</label>
-            <select
-              value={category}
-              onChange={e => setCategory(e.target.value)}
-              required
-              disabled={saving}
-            >
-              <option value="">اختر التصنيف</option>
-              {categories.map(item => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-field">
-            <label>المبلغ بالجنيه *</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              placeholder="مثال: 15000"
-              required
-              disabled={saving}
-            />
-          </div>
-
-          <div className="form-field">
-            <label>الحساب المالي *</label>
-            <select
-              value={accountId}
-              onChange={e => setAccountId(e.target.value)}
-              required
-              disabled={saving}
-            >
-              <option value="">اختر الحساب</option>
-              {activeAccounts.map(account => (
-                <option key={account.id} value={account.id}>
-                  {account.name} — الرصيد: {money(account.current_balance)}
-                </option>
-              ))}
-            </select>
-            {!activeAccounts.length && (
-              <small className="field-hint error-text">
-                لا توجد حسابات مالية نشطة
-              </small>
-            )}
-          </div>
-
-          <div className="form-field">
-            <label>التاريخ *</label>
-            <div className="input-with-icon">
-              <CalendarDays size={17} />
-              <input
-                type="date"
-                value={date}
-                onChange={e => setDate(e.target.value)}
-                required
-                disabled={saving}
-              />
-            </div>
-          </div>
-
-          <div className="form-field">
-            <label>الطرف المرتبط (اختياري)</label>
-            <select
-              value={partyId}
-              onChange={e => setPartyId(e.target.value)}
-              disabled={saving}
-            >
-              <option value="">بدون طرف مرتبط</option>
-              {parties.map(party => (
-                <option key={party.id} value={party.id}>
-                  {party.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-field">
-            <label>البيان *</label>
-            <input
-              type="text"
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              placeholder="اكتب تفاصيل الحركة..."
-              required
-              disabled={saving}
-            />
-          </div>
-
-          <div className="form-field full-field">
-            <label>ملاحظات إضافية</label>
-            <textarea
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder="أي تفاصيل إضافية (اختياري)"
-              rows={3}
-              disabled={saving}
-            />
-          </div>
-
-          {error && (
-            <div className="alert error transaction-error">
-              <AlertCircle size={17} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="transaction-form-actions">
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={onClose}
-              disabled={saving}
-            >
-              إلغاء
-            </button>
-
-            <button
-              type="submit"
-              className={`save-transaction-btn ${kind}`}
-              disabled={saving || !activeAccounts.length}
-            >
-              {saving ? (
-                <>
-                  <RefreshCw size={17} className="spinning" />
-                  جاري الحفظ...
-                </>
-              ) : (
-                <>
-                  <Save size={17} />
-                  {initialTransaction ? 'حفظ التعديلات' : 'حفظ الحركة'}
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
-  )
-}
-
-// =====================================
-// MAIN APP
-// =====================================
-
-function App() {
-  const [session, setSession] = useState(null)
-  const [checking, setChecking] = useState(true)
-
-  const [active, setActive] = useState('dashboard')
-  const [mobileMenu, setMobileMenu] = useState(false)
-
-  const [accounts, setAccounts] = useState([])
-  const [parties, setParties] = useState([])
-  const [transactions, setTransactions] = useState([])
-  const [obligations, setObligations] = useState([])
-  const [deposits, setDeposits] = useState([])
-  const [transfers, setTransfers] = useState([])
-
-  const [profile, setProfile] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [savingTransaction, setSavingTransaction] = useState(false)
-  const [transactionModal, setTransactionModal] = useState(false)
-  const [editingTransaction, setEditingTransaction] = useState(null)
-  const [partyModal, setPartyModal] = useState(false)
-  const [advanceModal, setAdvanceModal] = useState(null)
-  const [advances, setAdvances] = useState([])
-  const isAwad = session?.user?.id === 'b184574a-52ee-49f4-8426-2de536c75c48'
-  const [notice, setNotice] = useState('')
-  const [noticeType, setNoticeType] = useState('error')
-  const [search, setSearch] = useState('')
-
-  // ===================================
-  // AUTH SESSION
-  // ===================================
-
-  useEffect(() => {
-    if (!supabase) {
-      setChecking(false)
-      return
-    }
-
-    let mounted = true
-    let finished = false
-
-    const finish = () => {
-      if (finished) return
-      finished = true
-      clearTimeout(timeout)
-    }
-
-    const timeout = setTimeout(() => {
-      if (!mounted || finished) return
-      finished = true
-      setChecking(false)
-      setNotice('انتهت مهلة التحقق من الجلسة. حاول تحديث الصفحة.')
-    }, 12000)
-
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
-        if (!mounted) return
-        finish()
-        setSession(newSession)
-        setChecking(false)
-        setNotice('')
-      }
-    )
-
-    supabase.auth.getSession()
-      .then(({ data, error }) => {
-        if (!mounted || finished) return
-        if (error) throw error
-
-        finish()
-        setSession(data.session)
-        setChecking(false)
-        setNotice('')
-      })
-      .catch(error => {
-        if (!mounted || finished) return
-        finish()
-        setChecking(false)
-        setNotice(error.message || 'تعذر الاتصال بخدمة تسجيل الدخول')
-      })
-
-    return () => {
-      mounted = false
-      clearTimeout(timeout)
-      listener.subscription.unsubscribe()
-    }
-  }, [])
-
-  // ===================================
-  // LOAD DATA
-  // ===================================
-
-  useEffect(() => {
-    if (session) loadAll()
-  }, [session])
-
-  async function loadAll() {
-    if (!supabase || !session) return
-
-    setLoading(true)
-    setNotice('')
-
-    try {
-      const results = await Promise.all([
-        supabase
-          .from('profiles')
-          .select('full_name, role, is_active')
-          .eq('id', session.user.id)
-          .maybeSingle(),
-
-        supabase
-          .from('financial_accounts')
-          .select('*')
-          .order('created_at'),
-
-        supabase
-          .from('parties')
-          .select('*')
-          .order('created_at', { ascending: false }),
-
-        supabase
-          .from('transactions')
-          .select('*')
-          .order('transaction_date', { ascending: false })
-          .limit(100),
-
-        supabase
-          .from('obligations')
-          .select('*')
-          .order('due_date', { ascending: true }),
-
-        supabase
-          .from('deposits')
-          .select('*')
-          .order('deposit_date', { ascending: false }),
-
-        supabase
-          .from('account_transfers')
-          .select('*')
-          .order('transfer_date', { ascending: false }),
-
-        supabase
-          .from('employee_advances')
-          .select('*')
-          .order('advance_date', { ascending: false })
-      ])
-
-      const names = [
-        'الملف الشخصي',
-        'الحسابات المالية',
-        'الأطراف',
-        'الحركات المالية',
-        'المستحقات',
-        'العربون',
-        'التحويلات',
-        'سلف الموظفين'
-      ]
-
-      results.forEach((result, index) => {
-        if (result.error) {
-          throw new Error(`${names[index]}: ${result.error.message}`)
-        }
-      })
-
-      const [p, a, pa, t, o, d, tr, adv] = results
-
-      if (!p.data?.is_active) {
-        throw new Error('هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.')
-      }
-
-      setProfile(p.data)
-      setAccounts(a.data || [])
-      setParties(pa.data || [])
-      setTransactions(t.data || [])
-      setObligations(o.data || [])
-      setDeposits(d.data || [])
-      setTransfers(tr.data || [])
-      setAdvances(adv.data || [])
-      return true
-
-    } catch (e) {
-      setNotice(e.message || 'حدث خطأ أثناء تحميل البيانات')
-      setNoticeType('error')
-      return false
-    } finally {
-      setLoading(false)
-      setChecking(false)
-    }
+  .transaction-modal-head h2 {
+    font-size: 18px;
   }
 
-  // ===================================
-  // SAVE FINANCIAL TRANSACTION
-  // ===================================
-
-  async function saveTransaction(formData) {
-    if (!supabase || !session) {
-      throw new Error('الجلسة غير متاحة. سجل الدخول مرة أخرى.')
-    }
-
-    if (savingTransaction) return
-
-    setSavingTransaction(true)
-    setNotice('')
-
-    try {
-      const { data, error } = await supabase.rpc(
-        'record_financial_transaction',
-        {
-          p_kind: formData.kind,
-          p_amount: formData.amount,
-          p_account_id: formData.accountId,
-          p_description: formData.description,
-          p_transaction_date: formData.date,
-          p_party_id: formData.partyId,
-          p_notes: formData.notes
-        }
-      )
-
-      if (error) throw error
-
-      // إعادة تحميل الأرصدة والحركات من قاعدة البيانات
-      const refreshed = await loadAll()
-
-      setTransactionModal(false)
-      if (refreshed) {
-        setNotice(`تم حفظ الحركة بنجاح. رقم الحركة: ${String(data).slice(0, 8)}`)
-        setNoticeType('success')
-      }
-
-    } catch (e) {
-      throw new Error(e.message || 'حدث خطأ أثناء حفظ الحركة')
-    } finally {
-      setSavingTransaction(false)
-    }
+  .transaction-kind-options {
+    padding: 14px 17px;
+    gap: 9px;
   }
 
-  async function updateTransaction(formData) {
-    if (!isAwad) throw new Error('التعديل متاح لعوض فقط')
-    setSavingTransaction(true)
-    setNotice('')
-    try {
-      const { error } = await supabase.rpc('update_financial_transaction', {
-        p_transaction_id: editingTransaction.id,
-        p_kind: formData.kind,
-        p_amount: formData.amount,
-        p_account_id: formData.accountId,
-        p_description: formData.description,
-        p_transaction_date: formData.date,
-        p_party_id: formData.partyId,
-        p_notes: formData.notes
-      })
-      if (error) throw error
-      setTransactionModal(false)
-      setEditingTransaction(null)
-      const refreshed = await loadAll()
-      if (refreshed) { setNotice('تم تعديل الحركة وتحديث الأرصدة بنجاح'); setNoticeType('success') }
-    } catch (e) {
-      throw new Error(e.message || 'تعذر تعديل الحركة')
-    } finally {
-      setSavingTransaction(false)
-    }
+  .transaction-kind {
+    padding: 11px 9px;
+    gap: 7px;
   }
 
-  async function deleteTransaction(transaction) {
-    if (!isAwad) return
-    const confirmed = window.confirm(`هل أنت متأكد من حذف الحركة ${transaction.reference_no || transaction.id.slice(0, 8)}؟\nسيتم تصحيح رصيد الحساب وتسجيل العملية في سجل المراجعة.`)
-    if (!confirmed) return
-    try {
-      const { error } = await supabase.rpc('delete_financial_transaction', {
-        p_transaction_id: transaction.id
-      })
-      if (error) throw error
-      const refreshed = await loadAll()
-      if (refreshed) { setNotice('تم حذف الحركة وتصحيح رصيد الحساب'); setNoticeType('success') }
-    } catch (e) {
-      setNotice(e.message || 'تعذر حذف الحركة')
-      setNoticeType('error')
-    }
+  .transaction-kind .kind-icon {
+    width: 35px;
+    height: 35px;
   }
 
-  async function saveParty(data) {
-    const { error } = await supabase.from('parties').insert({
-      name: data.name.trim(), party_type: data.party_type,
-      phone: data.phone.trim() || null, email: data.email.trim() || null,
-      notes: data.notes.trim() || null, is_active: true
-    })
-    if (error) throw error
-    setPartyModal(false)
-    const refreshed = await loadAll()
-    if (refreshed) { setNotice('تمت إضافة الطرف بنجاح'); setNoticeType('success') }
+  .transaction-kind b {
+    font-size: 11px;
   }
 
-  async function saveAdvance(data) {
-    const { error } = await supabase.rpc('create_employee_advance', {
-      p_employee_id: data.employeeId, p_amount: Number(data.amount),
-      p_account_id: data.accountId, p_date: data.date,
-      p_description: data.description, p_notes: data.notes || null
-    })
-    if (error) throw error
-    setAdvanceModal(null)
-    const refreshed = await loadAll()
-    if (refreshed) { setNotice('تم تسجيل السلفة وتحديث رصيد الحساب'); setNoticeType('success') }
+  .transaction-kind small {
+    font-size: 9px;
   }
 
-  async function payAdvance(data) {
-    const { error } = await supabase.rpc('pay_employee_advance', {
-      p_advance_id: advanceModal.advance.id, p_amount: Number(data.amount),
-      p_account_id: data.accountId, p_date: data.date, p_notes: data.notes || null
-    })
-    if (error) throw error
-    setAdvanceModal(null)
-    const refreshed = await loadAll()
-    if (refreshed) { setNotice('تم تسجيل سداد السلفة وتحديث الرصيد'); setNoticeType('success') }
+  .transaction-kind-options > button > svg:last-child {
+    width: 15px;
+    height: 15px;
   }
 
-  // ===================================
-  // LOGOUT
-  // ===================================
-
-  async function logout() {
-    if (!supabase) return
-
-    const { error } = await supabase.auth.signOut()
-
-    if (error) {
-      setNotice(error.message || 'تعذر تسجيل الخروج')
-      setNoticeType('error')
-      return
-    }
-
-    setSession(null)
-    setProfile(null)
-
-    setAccounts([])
-    setParties([])
-    setTransactions([])
-    setObligations([])
-    setDeposits([])
-    setTransfers([])
-    setAdvances([])
-
-    setMobileMenu(false)
-    setTransactionModal(false)
+  .transaction-form {
+    grid-template-columns: 1fr;
+    gap: 13px;
+    padding: 0 18px 22px;
   }
 
-  // ===================================
-  // CALCULATIONS
-  // ===================================
-
-  const totalBalance = useMemo(
-    () =>
-      accounts.reduce(
-        (sum, account) => sum + Number(account.current_balance || 0),
-        0
-      ),
-    [accounts]
-  )
-
-  const pendingReceivable = obligations
-    .filter(x => x.direction === 'receivable' && x.status !== 'settled')
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
-
-  const pendingPayable = obligations
-    .filter(x => x.direction === 'payable' && x.status !== 'settled')
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
-
-  const partyNames = useMemo(
-    () => Object.fromEntries(parties.map(p => [p.id, p.name])),
-    [parties]
-  )
-
-  const accountNames = useMemo(
-    () => Object.fromEntries(accounts.map(a => [a.id, a.name])),
-    [accounts]
-  )
-
-  const filteredParties = parties.filter(p =>
-    (p.name || '').toLowerCase().includes(search.toLowerCase())
-  )
-
-  const filteredAccounts = accounts.filter(a =>
-    (a.name || '').toLowerCase().includes(search.toLowerCase())
-  )
-
-  const title = nav.find(x => x.id === active)?.label || 'الرئيسية'
-
-  function changePage(id) {
-    setActive(id)
-    setSearch('')
-    setMobileMenu(false)
+  .form-field label {
+    font-size: 12px;
   }
 
-  // ===================================
-  // CONNECTION CHECK
-  // ===================================
-
-  if (connectionProblem) {
-    return (
-      <div className="center-page">
-        <div className="notice-card">
-          <AlertCircle />
-          <h2>إعداد الاتصال يحتاج مراجعة</h2>
-          <p>{connectionProblem}</p>
-          <small>راجع متغيرات الاتصال في Cloudflare ثم أعد النشر.</small>
-        </div>
-      </div>
-    )
+  .form-field input,
+  .form-field select,
+  .form-field textarea {
+    min-height: 45px;
+    font-size: 13px;
   }
 
-  // ===================================
-  // SESSION CHECK
-  // ===================================
-
-  if (checking) {
-    return (
-      <div className="center-page">
-        <div className="loader" />
-        جاري التحقق من الجلسة...
-      </div>
-    )
+  .form-field textarea {
+    min-height: 80px;
   }
 
-  if (!session) {
-    return (
-      <>
-        {notice && (
-          <div className="auth-notice">
-            <AlertCircle size={18} />
-            {notice}
-          </div>
-        )}
-        <Login onLogin={setSession} />
-      </>
-    )
+  .full-field,
+  .transaction-error,
+  .transaction-form-actions {
+    grid-column: 1;
   }
 
-  // ===================================
-  // MAIN LAYOUT
-  // ===================================
+  .transaction-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: 0.8fr 1.5fr;
+    padding: 12px 0 0;
+    background: #252c40;
+  }
 
-  return (
-    <div className="app-shell">
+  .secondary-btn,
+  .save-transaction-btn {
+    min-height: 48px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
 
-      {mobileMenu && (
-        <button
-          className="mobile-overlay"
-          aria-label="إغلاق القائمة"
-          onClick={() => setMobileMenu(false)}
-        />
-      )}
-
-      <aside className={`sidebar ${mobileMenu ? 'mobile-open' : ''}`}>
-        <div className="side-brand">
-          <div className="brand-mini">HQ</div>
-
-          <div>
-            <b>HomiQ <em>Finance</em></b>
-            <small>FINANCIAL CONTROL</small>
-          </div>
-
-          <button
-            className="mobile-close"
-            onClick={() => setMobileMenu(false)}
-            aria-label="إغلاق القائمة"
-          >
-            <X size={21} />
-          </button>
-        </div>
-
-        <div className="side-label">القائمة الرئيسية</div>
-
-        <nav>
-          {nav.map(item => (
-            <button
-              key={item.id}
-              className={active === item.id ? 'nav-item active' : 'nav-item'}
-              onClick={() => changePage(item.id)}
-            >
-              <item.icon size={19} />
-              <span>{item.label}</span>
-              <ChevronLeft className="nav-arrow" size={15} />
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <div className="user-chip">
-            <div className="avatar">
-              {(profile?.full_name || 'H').slice(0, 1)}
-            </div>
-
-            <div>
-              <b>{profile?.full_name || session.user.email}</b>
-              <small>{profile?.role || 'User'}</small>
-            </div>
-          </div>
-
-          <button className="logout" onClick={logout}>
-            <LogOut size={17} />
-            تسجيل الخروج
-          </button>
-        </div>
-      </aside>
-
-      <main className="main">
-
-        <header className="topbar">
-          <div className="topbar-title">
-            <button
-              className="mobile-menu-btn"
-              onClick={() => setMobileMenu(true)}
-              aria-label="فتح القائمة"
-            >
-              <Menu size={22} />
-            </button>
-
-            <div>
-              <p className="eyebrow">HOMIQ FINANCE / WORKSPACE</p>
-              <h2>{title}</h2>
-            </div>
-          </div>
-
-          <div className="top-actions">
-            <span className="live-dot">متصل</span>
-
-            <button
-              className="icon-btn"
-              onClick={loadAll}
-              disabled={loading}
-              title="تحديث البيانات"
-              aria-label="تحديث البيانات"
-            >
-              <RefreshCw
-                size={18}
-                className={loading ? 'spinning' : ''}
-              />
-            </button>
-          </div>
-        </header>
-
-        {notice && (
-          <div className={`alert ${noticeType} page-alert`}>
-            {noticeType === 'success'
-              ? <CheckCircle2 size={18} />
-              : <AlertCircle size={18} />}
-            <span>{notice}</span>
-            <button
-              type="button"
-              className="notice-close"
-              onClick={() => setNotice('')}
-              aria-label="إغلاق التنبيه"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
-
-        {loading && (
-          <div className="loading-line">جاري تحديث البيانات...</div>
-        )}
-
-        {active === 'dashboard' && (
-          <Dashboard
-            accounts={accounts}
-            parties={parties}
-            transactions={transactions}
-            totalBalance={totalBalance}
-            receivable={pendingReceivable}
-            payable={pendingPayable}
-            partyNames={partyNames}
-          />
-        )}
-
-        {active === 'accounts' && (
-          <section className="panel">
-            <PanelHead
-              title="الحسابات المالية"
-              subtitle="الخزنة والبنوك والمحافظ والعهد"
-              count={accounts.length}
-            />
-
-            <SearchBox value={search} onChange={setSearch} />
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>اسم الحساب</th>
-                    <th>النوع</th>
-                    <th>الرصيد الافتتاحي</th>
-                    <th>الرصيد الحالي</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filteredAccounts.map(a => (
-                    <tr key={a.id}>
-                      <td className="strong">{a.name}</td>
-                      <td>{accountType(a.account_type)}</td>
-                      <td>{money(a.opening_balance)}</td>
-                      <td className="gold-text">{money(a.current_balance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {!filteredAccounts.length && <Empty text="لا توجد حسابات مالية" />}
-            </div>
-          </section>
-        )}
-
-        {active === 'parties' && (
-          <section className="panel">
-            <PanelHead
-              title="دليل الأطراف"
-              subtitle="العملاء والموردون والملاك والموظفون"
-              count={parties.length}
-            />
-            <div className="panel-toolbar"><button className="primary" onClick={() => setPartyModal(true)}><UserPlus size={17} /> إضافة طرف جديد</button></div>
-
-            <SearchBox value={search} onChange={setSearch} />
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>الاسم</th>
-                    <th>التصنيف</th>
-                    <th>الهاتف</th>
-                    <th>ملاحظات</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filteredParties.map(p => (
-                    <tr key={p.id}>
-                      <td className="strong">{p.name}</td>
-                      <td>{partyType(p.party_type)}</td>
-                      <td>{p.phone || '—'}</td>
-                      <td>{p.notes || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {!filteredParties.length && <Empty text="لا توجد أطراف مسجلة" />}
-            </div>
-          </section>
-        )}
-
-        {active === 'transactions' && (
-          <section className="panel">
-            <PanelHead
-              title="الحركات المالية"
-              subtitle="سجل القيود والحركات المعتمدة"
-              count={transactions.length}
-            />
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>رقم الحركة</th>
-                    <th>النوع</th>
-                    <th>الطرف</th>
-                    <th>المبلغ</th>
-                    <th>الحالة</th>
-                    {isAwad && <th>الإجراءات</th>}
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {transactions.map(t => (
-                    <tr key={t.id}>
-                      <td>{t.transaction_date || '—'}</td>
-                      <td>{t.reference_no || '—'}</td>
-                      <td>{transactionKind(t.kind)}</td>
-                      <td>{partyNames[t.party_id] || '—'}</td>
-                      <td className="gold-text">{money(t.amount)}</td>
-                      <td><span className="status">{t.status || '—'}</span></td>
-                      {isAwad && <td><div className="row-actions"><button className="action-btn edit" title="تعديل" onClick={() => { setEditingTransaction(t); setTransactionModal(true) }}><Pencil size={15} /></button><button className="action-btn delete" title="حذف" onClick={() => deleteTransaction(t)}><Trash2 size={15} /></button></div></td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {!transactions.length && <Empty text="لا توجد حركات مالية مسجلة" />}
-            </div>
-          </section>
-        )}
-
-        {active === 'expenses' && (
-          <section className="panel">
-            <PanelHead title="المصروفات" subtitle="المصروفات التشغيلية المسجلة فقط، مع استبعاد سلف الموظفين" count={transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).length} />
-            <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>رقم الحركة</th><th>البيان</th><th>الطرف</th><th>الحساب</th><th>المبلغ</th></tr></thead><tbody>
-              {transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).map(t => <tr key={t.id}><td>{t.transaction_date}</td><td>{t.reference_no || '—'}</td><td>{t.description || '—'}</td><td>{partyNames[t.party_id] || '—'}</td><td>{accountNames[t.account_id] || '—'}</td><td className="gold-text">{money(t.amount)}</td></tr>)}
-            </tbody></table></div>
-          </section>
-        )}
-
-        {active === 'advances' && (
-          <section className="panel">
-            <PanelHead title="سلف الموظفين" subtitle="متابعة السلف المصروفة والمتبقي على كل موظف" count={advances.length} />
-            <div className="panel-toolbar"><button className="primary" onClick={() => setAdvanceModal({ mode: 'create' })} disabled={!parties.some(p => p.party_type === 'employee')}><Plus size={17} /> صرف سلفة جديدة</button>{!parties.some(p => p.party_type === 'employee') && <small className="field-hint">أضف الموظفين أولاً من دليل الأطراف</small>}</div>
-            <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-              {advances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
-            </tbody></table>{!advances.length && <Empty text="لا توجد سلف مسجلة حتى الآن" />}</div>
-          </section>
-        )}
-
-        {active === 'obligations' && (
-          <section className="panel">
-            <PanelHead
-              title="المستحقات"
-              subtitle="مبالغ مستحقة لنا أو علينا"
-              count={obligations.length}
-            />
-
-            <DataTable
-              rows={obligations}
-              columns={['title', 'direction', 'amount', 'due_date', 'status']}
-              labels={['البيان', 'الاتجاه', 'المبلغ', 'تاريخ الاستحقاق', 'الحالة']}
-            />
-          </section>
-        )}
-
-        {active === 'deposits' && (
-          <section className="panel">
-            <PanelHead
-              title="سجل العربون"
-              subtitle="العربون التزام مستقل ولا يُسجل إيرادًا تلقائيًا"
-              count={deposits.length}
-            />
-
-            <DataTable
-              rows={deposits}
-              columns={['description', 'amount', 'deposit_date', 'status']}
-              labels={['البيان', 'المبلغ', 'التاريخ', 'الحالة']}
-            />
-          </section>
-        )}
-
-        {active === 'transfers' && (
-          <section className="panel">
-            <PanelHead
-              title="التحويلات بين الحسابات"
-              subtitle="حركة نقدية بين حسابات الشركة"
-              count={transfers.length}
-            />
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>من حساب</th>
-                    <th>إلى حساب</th>
-                    <th>المبلغ</th>
-                    <th>البيان</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {transfers.map(t => (
-                    <tr key={t.id}>
-                      <td>{t.transfer_date || '—'}</td>
-                      <td>{accountNames[t.from_account_id] || '—'}</td>
-                      <td>{accountNames[t.to_account_id] || '—'}</td>
-                      <td className="gold-text">{money(t.amount)}</td>
-                      <td>{t.description || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {!transfers.length && <Empty text="لا توجد تحويلات مسجلة" />}
-            </div>
-          </section>
-        )}
-
-        <footer className="footer">
-          HomiQ Finance
-          <span>•</span>
-          نسخة أولية للمراجعة التشغيلية
-        </footer>
-      </main>
-
-      {/* FLOATING ACTION BUTTON */}
-
-      <button
-        type="button"
-        className="floating-transaction-btn"
-        onClick={() => {
-          setNotice('')
-          setEditingTransaction(null)
-          setTransactionModal(true)
-        }}
-        aria-label="تسجيل حركة مالية جديدة"
-        title="تسجيل حركة مالية"
-      >
-        <Plus size={25} />
-        <span>تسجيل حركة</span>
-      </button>
-
-      {/* TRANSACTION MODAL */}
-
-      {transactionModal && (
-        <TransactionModal
-          accounts={accounts}
-          parties={parties}
-          saving={savingTransaction}
-          onClose={() => {
-            if (!savingTransaction) { setTransactionModal(false); setEditingTransaction(null) }
-          }}
-          onSave={editingTransaction ? updateTransaction : saveTransaction}
-          initialTransaction={editingTransaction}
-        />
-      )}
-      {partyModal && <PartyModal onClose={() => setPartyModal(false)} onSave={saveParty} />}
-      {advanceModal && <AdvanceModal mode={advanceModal.mode} advance={advanceModal.advance} employees={parties.filter(p => p.party_type === 'employee' && p.is_active !== false)} accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setAdvanceModal(null)} onSave={advanceModal.mode === 'create' ? saveAdvance : payAdvance} />}
-    </div>
-  )
+  .page-alert {
+    margin-top: -7px;
+  }
 }
 
-function PartyModal({ onClose, onSave }) {
-  const [name, setName] = useState('')
-  const [party_type, setType] = useState('customer')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, party_type, phone, email, notes }) } catch (err) { setError(err.message || 'تعذر إضافة الطرف') } finally { setBusy(false) } }
-  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة طرف جديد</h2><p>أضف عميلاً أو مورداً أو موظفاً إلى دليل الأطراف</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>الاسم *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>التصنيف *</label><select value={party_type} onChange={e=>setType(e.target.value)}><option value="customer">عميل</option><option value="supplier">مورد</option><option value="owner">مالك عقار</option><option value="merchant">تاجر</option><option value="employee">موظف</option><option value="other">آخر</option></select></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>البريد الإلكتروني</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} /></div><div className="form-field full-field"><label>ملاحظات</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الطرف'}</button></div></form></section></div>
+/* =====================================
+   SMALL MOBILE
+===================================== */
+
+@media (max-width: 390px) {
+  .main {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .topbar h2 {
+    font-size: 17px;
+  }
+
+  .topbar-title {
+    gap: 8px;
+  }
+
+  .live-dot {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .live-dot::before {
+    width: 8px;
+    height: 8px;
+  }
+
+  .welcome {
+    padding: 16px;
+  }
+
+  .welcome h1 {
+    font-size: 17px;
+  }
+
+  .welcome-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .stat-card {
+    padding: 12px;
+  }
+
+  .stat-card > strong {
+    font-size: 15px;
+  }
+
+  .stat-top {
+    font-size: 9px;
+  }
+
+  .transaction-kind {
+    gap: 5px;
+    padding: 9px 7px;
+  }
+
+  .transaction-kind .kind-icon {
+    width: 31px;
+    height: 31px;
+  }
+
+  .transaction-kind b {
+    font-size: 10px;
+  }
+
+  .transaction-modal-head {
+    padding: 14px;
+  }
+
+  .transaction-form {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .transaction-kind-options {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .panel {
+    padding: 13px;
+  }
 }
 
-function AdvanceModal({ mode, advance, employees, accounts, onClose, onSave }) {
-  const [employeeId, setEmployeeId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [accountId, setAccountId] = useState(accounts[0]?.id || '')
-  const [date, setDate] = useState(today())
-  const [description, setDescription] = useState('')
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const remaining = advance ? Number(advance.original_amount) - Number(advance.paid_amount) : 0
-  async function submit(e) { e.preventDefault(); setError(''); if (!accountId || Number(amount) <= 0) { setError('اختر الحساب وأدخل مبلغاً صحيحاً'); return } if (mode === 'create' && (!employeeId || !description.trim())) { setError('اختر الموظف واكتب بيان السلفة'); return } if (mode === 'pay' && Number(amount) > remaining) { setError('مبلغ السداد أكبر من المتبقي'); return } setBusy(true); try { await onSave({ employeeId, amount, accountId, date, description, notes }) } catch (err) { setError(err.message || 'تعذر تنفيذ العملية') } finally { setBusy(false) } }
-  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>{mode === 'create' ? 'صرف سلفة موظف' : 'تسجيل سداد سلفة'}</h2><p>{mode === 'create' ? 'سيتم تسجيل خروج المبلغ وربطه بالموظف' : `المبلغ المتبقي: ${money(remaining)}`}</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}>{mode === 'create' ? <><div className="form-field full-field"><label>الموظف *</label><select value={employeeId} onChange={e=>setEmployeeId(e.target.value)} required><option value="">اختر الموظف</option>{employees.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></div><div className="form-field full-field"><label>بيان السلفة *</label><input value={description} onChange={e=>setDescription(e.target.value)} required placeholder="مثال: سلفة شهر ديسمبر" /></div></> : null}<div className="form-field"><label>المبلغ *</label><input type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)} required /></div><div className="form-field"><label>الحساب المالي *</label><select value={accountId} onChange={e=>setAccountId(e.target.value)} required><option value="">اختر الحساب</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name} — {money(a.current_balance)}</option>)}</select></div><div className="form-field"><label>التاريخ *</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} required /></div><div className="form-field"><label>ملاحظات</label><input value={notes} onChange={e=>setNotes(e.target.value)} /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy || !accounts.length}>{busy ? 'جاري التنفيذ...' : mode === 'create' ? 'تأكيد صرف السلفة' : 'تأكيد السداد'}</button></div></form></section></div>
+/* =====================================
+   REDUCED MOTION
+===================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-// =====================================
-// DASHBOARD
-// =====================================
-
-function Dashboard({
-  accounts,
-  parties,
-  transactions,
-  totalBalance,
-  receivable,
-  payable,
-  partyNames
-}) {
-  return (
-    <div className="content">
-      <div className="welcome">
-        <div>
-          <p className="eyebrow">FINANCIAL OVERVIEW</p>
-          <h1>متابعة الوضع المالي</h1>
-          <p>نظرة عامة على الحسابات والحركات المسجلة في النظام.</p>
-        </div>
-
-        <div className="welcome-icon">
-          <Building2 size={30} />
-        </div>
-      </div>
-
-      <div className="stats-grid">
-        <Stat
-          icon={Wallet}
-          label="إجمالي أرصدة الحسابات"
-          value={money(totalBalance)}
-          hint={`${accounts.length} حسابات مسجلة`}
-        />
-
-        <Stat
-          icon={ArrowLeftRight}
-          label="مستحقات لنا"
-          value={money(receivable)}
-          hint="غير المحصل حتى الآن"
-        />
-
-        <Stat
-          icon={FileText}
-          label="مستحقات علينا"
-          value={money(payable)}
-          hint="غير المسدد حتى الآن"
-        />
-
-        <Stat
-          icon={Users}
-          label="الأطراف المسجلة"
-          value={parties.length}
-          hint="في دليل الأطراف"
-        />
-      </div>
-
-      <section className="panel">
-        <PanelHead
-          title="آخر الحركات"
-          subtitle="أحدث 100 حركة مسجلة"
-          count={transactions.length}
-        />
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>التاريخ</th>
-                <th>رقم الحركة</th>
-                <th>النوع</th>
-                <th>الطرف</th>
-                <th>المبلغ</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {transactions.slice(0, 8).map(t => (
-                <tr key={t.id}>
-                  <td>{t.transaction_date || '—'}</td>
-                  <td>{t.reference_no || '—'}</td>
-                  <td>{transactionKind(t.kind)}</td>
-                  <td>{partyNames[t.party_id] || '—'}</td>
-                  <td>{money(t.amount)}</td>
-                  <td><span className="status">{t.status || '—'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {!transactions.length && <Empty text="لسه مفيش حركات مالية مسجلة." />}
-        </div>
-      </section>
-
-      <div className="bottom-grid">
-        <div className="mini-panel">
-          <Landmark />
-          <b>الحسابات المالية</b>
-          <strong>{accounts.length}</strong>
-          <small>حسابات متاحة بالنظام</small>
-        </div>
-
-        <div className="mini-panel">
-          <ReceiptText />
-          <b>الحركات المسجلة</b>
-          <strong>{transactions.length}</strong>
-          <small>إجمالي الحركات الظاهرة</small>
-        </div>
-      </div>
-    </div>
-  )
+/* =====================================
+   FINANCE MODULE ADDITIONS
+===================================== */
+.panel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 17px;
+}
+.panel-toolbar .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 42px;
+}
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.action-btn {
+  width: 33px;
+  height: 33px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #1d2436;
+  color: var(--gold-light);
+  transition: .2s;
+}
+.action-btn.edit:hover {
+  color: var(--green);
+  border-color: rgba(53,185,130,.45);
+  background: rgba(53,185,130,.1);
+}
+.action-btn.delete {
+  color: #f08b91;
+}
+.action-btn.delete:hover {
+  border-color: rgba(227,109,117,.45);
+  background: rgba(227,109,117,.12);
+}
+.compact-modal {
+  width: min(570px, 100%);
 }
 
-// =====================================
-// SHARED COMPONENTS
-// =====================================
-
-function Stat({ icon: Icon, label, value, hint }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-top">
-        <span>{label}</span>
-        <Icon size={19} />
-      </div>
-      <strong>{value}</strong>
-      <small>{hint}</small>
-    </div>
-  )
+@media (max-width: 700px) {
+  .panel-toolbar {
+    align-items: stretch;
+  }
+  .panel-toolbar .primary {
+    width: 100%;
+  }
+  .compact-modal .transaction-form {
+    grid-template-columns: 1fr;
+  }
 }
 
-function PanelHead({ title, subtitle, count }) {
-  return (
-    <div className="panel-head">
-      <div>
-        <h3>{title}</h3>
-        <p>{subtitle}</p>
-      </div>
-      <span className="count">{count} سجل</span>
-    </div>
-  )
+/* =====================================
+   HOMIQ FINANCE - JSX ALIGNMENT PATCH
+   Matches the current App.jsx components
+===================================== */
+
+/* Keep all app sections stable on narrow screens */
+.app-shell,
+.main,
+.content,
+.panel,
+.transaction-modal,
+.transaction-form,
+.form-field {
+  min-width: 0;
 }
 
-function Empty({ text }) {
-  return (
-    <div className="empty">
-      <CheckCircle2 size={22} />
-      {text}
-    </div>
-  )
+.main {
+  overflow-x: clip;
 }
 
-function SearchBox({ value, onChange }) {
-  return (
-    <div className="search-box">
-      <Search size={17} />
-      <input
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        placeholder="ابحث بالاسم..."
-      />
-    </div>
-  )
+.panel-toolbar small {
+  color: var(--muted);
+  line-height: 1.7;
 }
 
-function DataTable({ rows, columns, labels }) {
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            {labels.map(label => <th key={label}>{label}</th>)}
-          </tr>
-        </thead>
-
-        <tbody>
-          {rows.map(row => (
-            <tr key={row.id}>
-              {columns.map(column => (
-                <td key={column}>
-                  {column === 'amount'
-                    ? money(row[column])
-                    : row[column] || '—'}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {!rows.length && <Empty text="لا توجد سجلات حتى الآن" />}
-    </div>
-  )
+.panel-toolbar .primary:disabled {
+  filter: saturate(.55);
 }
 
-// =====================================
-// LABELS
-// =====================================
-
-function transactionKind(value) {
-  return ({
-    income: 'إيراد',
-    expense: 'مصروف'
-  })[value] || value || '—'
+/* Action buttons in the transactions table */
+.row-actions {
+  white-space: nowrap;
 }
 
-function accountType(value) {
-  return ({
-    cash: 'خزنة',
-    bank: 'بنك',
-    wallet: 'محفظة إلكترونية',
-    custody: 'عهدة'
-  })[value] || value || '—'
+.action-btn:focus-visible,
+.transaction-close:focus-visible,
+.mobile-close:focus-visible,
+.mobile-menu-btn:focus-visible,
+.icon-btn:focus-visible,
+.floating-transaction-btn:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 3px;
 }
 
-function partyType(value) {
-  return ({
-    customer: 'عميل',
-    supplier: 'مورد',
-    owner: 'مالك عقار',
-    merchant: 'تاجر',
-    employee: 'موظف',
-    other: 'آخر'
-  })[value] || value || '—'
+/* Compact party and employee-advance dialogs */
+.compact-modal {
+  width: min(570px, 100%);
 }
 
-export default App
+.compact-modal .transaction-modal-head {
+  padding-bottom: 20px;
+}
+
+.compact-modal .transaction-form {
+  padding-top: 20px;
+}
+
+.compact-modal .form-field input,
+.compact-modal .form-field select,
+.compact-modal .form-field textarea {
+  min-height: 45px;
+}
+
+.compact-modal .form-field textarea {
+  min-height: 76px;
+}
+
+/* Better feedback for selected income / expense type */
+.transaction-kind {
+  position: relative;
+}
+
+.transaction-kind:focus-visible {
+  outline-offset: 3px;
+}
+
+.transaction-kind.income.selected {
+  box-shadow: inset 0 0 0 1px rgba(53, 185, 130, .12);
+}
+
+.transaction-kind.expense.selected {
+  box-shadow: inset 0 0 0 1px rgba(227, 109, 117, .12);
+}
+
+/* Inputs and selects should not overflow their grid cells */
+.form-field input,
+.form-field select,
+.form-field textarea,
+.login-form input {
+  max-width: 100%;
+}
+
+.form-field input[type='date'] {
+  min-height: 46px;
+  color-scheme: dark;
+}
+
+.form-field input[type='number'] {
+  direction: ltr;
+  text-align: right;
+}
+
+.form-field input[type='email'],
+.login-form input[type='email'] {
+  direction: ltr;
+  text-align: left;
+}
+
+/* Tables: preserve readable columns and allow horizontal scrolling */
+.table-wrap table {
+  min-width: 680px;
+}
+
+.table-wrap th,
+.table-wrap td {
+  vertical-align: middle;
+}
+
+.table-wrap td {
+  line-height: 1.65;
+}
+
+/* Empty state should remain visible when a table has no rows */
+.table-wrap > .empty {
+  min-height: 78px;
+}
+
+/* Notice text can be long when Supabase returns an error */
+.page-alert,
+.transaction-error,
+.auth-notice,
+.notice-card p {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Floating action button remains clear of mobile safe areas */
+.floating-transaction-btn {
+  padding-inline: 21px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .main {
+    overflow-x: hidden;
+  }
+
+  .panel-toolbar {
+    width: 100%;
+  }
+
+  .panel-toolbar .primary {
+    min-height: 46px;
+  }
+
+  .compact-modal {
+    width: 100%;
+    max-height: 94dvh;
+  }
+
+  .compact-modal .transaction-form {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 15px;
+  }
+
+  .compact-modal .full-field,
+  .compact-modal .transaction-error,
+  .compact-modal .transaction-form-actions {
+    grid-column: 1;
+  }
+
+  .table-wrap {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .floating-transaction-btn {
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 390px) {
+  .transaction-kind-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .transaction-kind {
+    min-height: 66px;
+  }
+
+  .transaction-kind .kind-icon {
+    flex: 0 0 29px;
+  }
+
+  .floating-transaction-btn {
+    min-height: 49px;
+    padding-inline: 15px;
+    font-size: 11px;
+  }
+}
