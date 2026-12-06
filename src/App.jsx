@@ -174,6 +174,11 @@ function TransactionModal({
   const [category, setCategory] = useState(initialTransaction ? (initialParts.length > 1 ? initialParts.shift() : (initialTransaction.kind === 'income' ? incomeTypes[0] : expenseTypes[0])) : '')
   const [amount, setAmount] = useState(initialTransaction?.amount != null ? String(initialTransaction.amount) : '')
   const [accountId, setAccountId] = useState(initialTransaction?.account_id || '')
+  const [splitMode, setSplitMode] = useState(false)
+  const [accountSplits, setAccountSplits] = useState([
+    { accountId: initialTransaction?.account_id || '', amount: '' },
+    { accountId: '', amount: '' }
+  ])
   const [partyId, setPartyId] = useState(initialTransaction?.party_id || '')
   const [date, setDate] = useState(initialTransaction?.transaction_date || today())
   const [description, setDescription] = useState(initialTransaction ? (initialParts.length ? initialParts.join(' - ') : initialTransaction.description || '') : '')
@@ -182,9 +187,36 @@ function TransactionModal({
 
   const activeAccounts = accounts.filter(a => a.is_active !== false)
   const categories = kind === 'income' ? incomeTypes : expenseTypes
+  const splitTotal = accountSplits.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+  const remainingAmount = Number(amount || 0) - splitTotal
+
+  function updateSplit(index, changes) {
+    setAccountSplits(current => current.map((item, i) => i === index ? { ...item, ...changes } : item))
+  }
+
+  function addSplitRow() {
+    const used = accountSplits.map(item => item.accountId).filter(Boolean)
+    const nextAccount = activeAccounts.find(account => !used.includes(account.id))
+    setAccountSplits(current => [...current, { accountId: nextAccount?.id || '', amount: '' }])
+  }
+
+  function removeSplitRow(index) {
+    setAccountSplits(current => current.filter((_, i) => i !== index))
+  }
+
+  function enableSplitMode() {
+    const first = accountId || activeAccounts[0]?.id || ''
+    const second = activeAccounts.find(account => account.id !== first)?.id || ''
+    setAccountSplits([
+      { accountId: first, amount: '' },
+      { accountId: second, amount: '' }
+    ])
+    setSplitMode(true)
+  }
 
   useEffect(() => {
     setCategory('')
+    if (kind !== 'expense') setSplitMode(false)
   }, [kind])
 
   useEffect(() => {
@@ -202,7 +234,7 @@ function TransactionModal({
       return
     }
 
-    if (!accountId) {
+    if (!splitMode && !accountId) {
       setError('اختر الحساب المالي')
       return
     }
@@ -222,19 +254,66 @@ function TransactionModal({
       return
     }
 
-    const selectedAccount = activeAccounts.find(a => a.id === accountId)
+    let allocations = null
 
-    if (!selectedAccount) {
-      setError('الحساب المختار غير متاح')
-      return
-    }
+    if (splitMode) {
+      if (kind !== 'expense' || initialTransaction) {
+        setError('توزيع المصروف على أكثر من حساب متاح عند تسجيل مصروف جديد فقط')
+        return
+      }
 
-    if (
-      kind === 'expense' &&
-      Number(selectedAccount.current_balance || 0) < Number(amount)
-    ) {
-      setError('رصيد الحساب الحالي غير كافٍ لهذا المصروف')
-      return
+      if (accountSplits.length < 2) {
+        setError('أضف حسابين على الأقل لتوزيع المصروف')
+        return
+      }
+
+      if (accountSplits.some(item => !item.accountId || !item.amount || Number(item.amount) <= 0)) {
+        setError('اختر حسابًا وأدخل مبلغًا صحيحًا لكل جزء')
+        return
+      }
+
+      const selectedIds = accountSplits.map(item => item.accountId)
+      if (new Set(selectedIds).size !== selectedIds.length) {
+        setError('لا يمكن اختيار نفس الحساب أكثر من مرة')
+        return
+      }
+
+      if (Math.abs(splitTotal - Number(amount)) > 0.005) {
+        setError('مجموع المبالغ الموزعة يجب أن يساوي إجمالي المصروف')
+        return
+      }
+
+      for (const item of accountSplits) {
+        const selected = activeAccounts.find(account => account.id === item.accountId)
+        if (!selected) {
+          setError('أحد الحسابات المختارة غير متاح')
+          return
+        }
+        if (Number(selected.current_balance || 0) < Number(item.amount)) {
+          setError(`رصيد حساب ${selected.name} غير كافٍ`)
+          return
+        }
+      }
+
+      allocations = accountSplits.map(item => ({
+        accountId: item.accountId,
+        amount: Number(item.amount)
+      }))
+    } else {
+      const selectedAccount = activeAccounts.find(a => a.id === accountId)
+
+      if (!selectedAccount) {
+        setError('الحساب المختار غير متاح')
+        return
+      }
+
+      if (
+        kind === 'expense' &&
+        Number(selectedAccount.current_balance || 0) < Number(amount)
+      ) {
+        setError('رصيد الحساب الحالي غير كافٍ لهذا المصروف')
+        return
+      }
     }
 
     // التصنيف يُحفظ مع البيان؛ لا يوجد عمود تصنيف مستقل حاليًا
@@ -244,7 +323,8 @@ function TransactionModal({
       await onSave({
         kind,
         amount: Number(amount),
-        accountId,
+        accountId: splitMode ? allocations[0].accountId : accountId,
+        allocations,
         partyId: partyId || null,
         date,
         description: fullDescription,
@@ -344,21 +424,114 @@ function TransactionModal({
             />
           </div>
 
-          <div className="form-field">
-            <label>الحساب المالي *</label>
-            <select
-              value={accountId}
-              onChange={e => setAccountId(e.target.value)}
-              required
-              disabled={saving}
-            >
-              <option value="">اختر الحساب</option>
-              {activeAccounts.map(account => (
-                <option key={account.id} value={account.id}>
-                  {account.name} — الرصيد: {money(account.current_balance)}
-                </option>
-              ))}
-            </select>
+          <div className={`form-field ${splitMode ? 'full-field' : ''}`}>
+            <div className="account-field-heading">
+              <label>{splitMode ? 'توزيع المصروف على الحسابات *' : 'الحساب المالي *'}</label>
+              {kind === 'expense' && !initialTransaction && (
+                <button
+                  type="button"
+                  className="split-mode-toggle"
+                  onClick={() => splitMode ? setSplitMode(false) : enableSplitMode()}
+                  disabled={saving || activeAccounts.length < 2}
+                >
+                  {splitMode ? 'الرجوع لحساب واحد' : 'تقسيم على أكثر من حساب'}
+                </button>
+              )}
+            </div>
+
+            {!splitMode ? (
+              <select
+                value={accountId}
+                onChange={e => setAccountId(e.target.value)}
+                required
+                disabled={saving}
+              >
+                <option value="">اختر الحساب</option>
+                {activeAccounts.map(account => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} — الرصيد: {money(account.current_balance)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="account-splits">
+                <div className="split-intro">
+                  <span>وزّع إجمالي المصروف على الحسابات، وكل حساب هيتخصم منه المبلغ المحدد.</span>
+                  <strong>إجمالي المصروف: {money(amount)}</strong>
+                </div>
+                {accountSplits.map((item, index) => {
+                  const selected = activeAccounts.find(account => account.id === item.accountId)
+                  const usedByOthers = accountSplits
+                    .filter((_, i) => i !== index)
+                    .map(part => part.accountId)
+                  return (
+                    <div className="account-split-row" key={index}>
+                      <div className="form-field">
+                        <label>الحساب {index + 1}</label>
+                        <select
+                          value={item.accountId}
+                          onChange={e => updateSplit(index, { accountId: e.target.value })}
+                          disabled={saving}
+                          required
+                        >
+                          <option value="">اختر الحساب</option>
+                          {activeAccounts.map(account => (
+                            <option
+                              key={account.id}
+                              value={account.id}
+                              disabled={usedByOthers.includes(account.id)}
+                            >
+                              {account.name} — الرصيد: {money(account.current_balance)}
+                            </option>
+                          ))}
+                        </select>
+                        {selected && <small className="field-hint">الرصيد المتاح: {money(selected.current_balance)}</small>}
+                      </div>
+                      <div className="form-field split-amount-field">
+                        <label>المبلغ من الحساب</label>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          value={item.amount}
+                          onChange={e => updateSplit(index, { amount: e.target.value })}
+                          placeholder="0.00"
+                          disabled={saving}
+                          required
+                        />
+                      </div>
+                      {accountSplits.length > 2 && (
+                        <button
+                          type="button"
+                          className="remove-split-btn"
+                          onClick={() => removeSplitRow(index)}
+                          disabled={saving}
+                          aria-label="حذف الحساب من التوزيع"
+                          title="حذف الحساب"
+                        >
+                          <X size={17} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+                <div className="split-footer">
+                  <button
+                    type="button"
+                    className="add-split-btn"
+                    onClick={addSplitRow}
+                    disabled={saving || accountSplits.length >= activeAccounts.length || activeAccounts.every(account => accountSplits.some(item => item.accountId === account.id))}
+                  >
+                    <Plus size={16} /> إضافة حساب
+                  </button>
+                  <div className={`split-remaining ${Math.abs(remainingAmount) < 0.005 ? 'complete' : ''}`}>
+                    <span>المتبقي للتوزيع</span>
+                    <strong>{money(remainingAmount)}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {!activeAccounts.length && (
               <small className="field-hint error-text">
                 لا توجد حسابات مالية نشطة
@@ -668,18 +841,33 @@ function App() {
     setNotice('')
 
     try {
-      const { data, error } = await supabase.rpc(
-        'record_financial_transaction',
-        {
-          p_kind: formData.kind,
-          p_amount: formData.amount,
-          p_account_id: formData.accountId,
-          p_description: formData.description,
-          p_transaction_date: formData.date,
-          p_party_id: formData.partyId,
-          p_notes: formData.notes
-        }
-      )
+      const rpcName = formData.kind === 'expense' && formData.allocations?.length > 1
+        ? 'record_split_expense_transaction'
+        : 'record_financial_transaction'
+
+      const rpcArgs = rpcName === 'record_split_expense_transaction'
+        ? {
+            p_amount: formData.amount,
+            p_allocations: formData.allocations.map(item => ({
+              account_id: item.accountId,
+              amount: item.amount
+            })),
+            p_description: formData.description,
+            p_transaction_date: formData.date,
+            p_party_id: formData.partyId,
+            p_notes: formData.notes
+          }
+        : {
+            p_kind: formData.kind,
+            p_amount: formData.amount,
+            p_account_id: formData.accountId,
+            p_description: formData.description,
+            p_transaction_date: formData.date,
+            p_party_id: formData.partyId,
+            p_notes: formData.notes
+          }
+
+      const { data, error } = await supabase.rpc(rpcName, rpcArgs)
 
       if (error) throw error
 
@@ -1144,7 +1332,7 @@ function App() {
                       <td>{partyNames[t.party_id] || '—'}</td>
                       <td className="gold-text">{money(t.amount)}</td>
                       <td><span className="status">{t.status || '—'}</span></td>
-                      {isAwad && <td><div className="row-actions"><button className="action-btn edit" title="تعديل" onClick={() => { setEditingTransaction(t); setTransactionModal(true) }}><Pencil size={15} /></button><button className="action-btn delete" title="حذف" onClick={() => deleteTransaction(t)}><Trash2 size={15} /></button></div></td>}
+                      {isAwad && <td><div className="row-actions"><button className="action-btn edit" title={t.is_split_expense ? 'المصروف موزع على أكثر من حساب ولا يمكن تعديله من شاشة التعديل الحالية' : 'تعديل'} disabled={Boolean(t.is_split_expense)} onClick={() => { if (!t.is_split_expense) { setEditingTransaction(t); setTransactionModal(true) } }}><Pencil size={15} /></button><button className="action-btn delete" title={t.is_split_expense ? 'المصروف موزع على أكثر من حساب ولا يمكن حذفه من وظيفة الحذف الحالية' : 'حذف'} disabled={Boolean(t.is_split_expense)} onClick={() => { if (!t.is_split_expense) deleteTransaction(t) }}><Trash2 size={15} /></button></div></td>}
                     </tr>
                   ))}
                 </tbody>
