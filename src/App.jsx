@@ -671,7 +671,6 @@ function TransactionModal({
 // =====================================
 // MAIN APP
 // =====================================
-// Monthly advances and salary payment controls.
 
 function App() {
   const [session, setSession] = useState(null)
@@ -1076,24 +1075,6 @@ function App() {
     if (refreshed) { setNotice('تم تسجيل السلفة وتحديث رصيد الحساب'); setNoticeType('success') }
   }
 
-  async function paySalary(data) {
-    const { error } = await supabase.rpc('pay_employee_salary', {
-      p_employee_id: salaryModal.employee.id,
-      p_account_id: data.accountId,
-      p_month: `${reportMonth}-01`,
-      p_payment_date: data.date,
-      p_notes: data.notes || null
-    })
-    if (error) throw error
-    const employeeName = salaryModal.employee.full_name
-    setSalaryModal(null)
-    const refreshed = await loadAll()
-    if (refreshed) {
-      setNotice(`تم تسديد راتب ${employeeName} عن شهر ${reportMonth}`)
-      setNoticeType('success')
-    }
-  }
-
   async function payAdvance(data) {
     const { error } = await supabase.rpc('pay_employee_advance', {
       p_advance_id: advanceModal.advance.id, p_amount: Number(data.amount),
@@ -1103,6 +1084,23 @@ function App() {
     setAdvanceModal(null)
     const refreshed = await loadAll()
     if (refreshed) { setNotice('تم تسجيل سداد السلفة وتحديث الرصيد'); setNoticeType('success') }
+  }
+
+  async function paySalary(data) {
+    const { error } = await supabase.rpc('pay_employee_salary', {
+      p_employee_id: salaryModal.employee.id,
+      p_account_id: data.accountId,
+      p_month: `${reportMonth}-01`,
+      p_payment_date: data.date,
+      p_notes: data.notes || null
+    })
+    if (error) throw error
+    setSalaryModal(null)
+    const refreshed = await loadAll()
+    if (refreshed) {
+      setNotice(`تم تسديد راتب ${salaryModal.employee.full_name} عن شهر ${reportMonth}`)
+      setNoticeType('success')
+    }
   }
 
   // ===================================
@@ -1483,8 +1481,13 @@ function App() {
                 </div></td>
               </tr>)}
             </tbody></table>{!employees.length && <Empty text="لا يوجد موظفون. أضف أول موظف لبدء متابعة الرواتب." />}</div>
-            <div className="summary-strip"><div><span>إجمالي الرواتب الأساسية</span><b>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</b></div><div><span>إجمالي الجزاءات للشهر</span><b className="negative-amount">{money(monthPenalties)}</b></div><div><span>صافي الرواتب المستحقة</span><b className="positive-amount">{money(monthPayroll)}</b></div><div><span>المسدد من الرواتب</span><b className="positive-amount">{money(monthPaidPayroll)}</b></div></div>
-            <p className="field-hint">الجزاءات وحالة تسديد الراتب محسوبة على الشهر المحدد أعلاه. العمولات تُسجل كحركات مالية عادية.</p>
+            <div className="summary-strip">
+              <div><span>إجمالي الرواتب الأساسية</span><b>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</b></div>
+              <div><span>إجمالي جزاءات الشهر</span><b className="negative-amount">{money(monthPenalties)}</b></div>
+              <div><span>صافي الرواتب المستحقة</span><b className="positive-amount">{money(monthPayroll)}</b></div>
+              <div><span>الرواتب المسددة</span><b className="positive-amount">{money(monthPaidPayroll)}</b></div>
+            </div>
+            <p className="field-hint">تسديد الراتب مستقل عن العمولات. العمولات تُسجل كحركة مالية عادية من زر «تسجيل حركة»، ويمكن ربطها بالموظف من الطرف المرتبط.</p>
           </section>
         )}
 
@@ -1493,10 +1496,10 @@ function App() {
             <PanelHead title="التقرير المالي الشهري" subtitle="ملخص الإيرادات والمصروفات والرواتب والالتزامات الثابتة" count={selectedMonthTransactions.length} />
             <div className="panel-toolbar"><button className="primary" type="button" onClick={() => window.print()}><FileText size={17} /> طباعة / حفظ التقرير PDF</button></div>
             <div className="report-controls"><label>الشهر محل التقرير</label><input type="month" value={reportMonth} onChange={e => setReportMonth(e.target.value)} /></div>
-            <div className="report-stats"><div><span>إجمالي الإيرادات</span><b className="positive-amount">{money(monthIncome)}</b></div><div><span>إجمالي المصروفات المسجلة</span><b className="negative-amount">{money(monthExpense)}</b></div><div><span>صافي الحركة</span><b>{money(monthIncome - monthExpense)}</b></div><div><span>الرواتب بعد الجزاءات</span><b>{money(monthPayroll)}</b></div><div><span>الصافي بعد المصروفات والالتزامات والرواتب</span><b className={monthlyNetAfterCommitments >= 0 ? 'positive-amount' : 'negative-amount'}>{money(monthlyNetAfterCommitments)}</b></div></div>
+            <div className="report-stats"><div><span>إجمالي الإيرادات</span><b className="positive-amount">{money(monthIncome)}</b></div><div><span>إجمالي المصروفات المسجلة</span><b className="negative-amount">{money(monthExpense)}</b></div><div><span>صافي الحركة</span><b>{money(monthIncome - monthExpense)}</b></div><div><span>الرواتب بعد الجزاءات</span><b>{money(monthPayroll)}</b></div><div><span>الصافي بعد المصروفات والالتزامات الثابتة</span><b className={monthlyNetAfterCommitments >= 0 ? 'positive-amount' : 'negative-amount'}>{money(monthlyNetAfterCommitments)}</b></div></div>
             <h4 className="subsection-title">الالتزامات الشهرية الثابتة — تستحق بحد أقصى يوم 5</h4>
             <div className="table-wrap"><table><thead><tr><th>الالتزام</th><th>القيمة الشهرية</th><th>موعد الاستحقاق</th></tr></thead><tbody>{FIXED_MONTHLY_COSTS.map(item => <tr key={item.name}><td>{item.name}</td><td>{money(item.amount)}</td><td>يوم 5 من كل شهر</td></tr>)}</tbody><tfoot><tr><th>الإجمالي</th><th>{money(fixedMonthlyTotal)}</th><th>—</th></tr></tfoot></table></div>
-            <h4 className="subsection-title">كشف الرواتب والجزاءات</h4><div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>الجزاءات</th><th>صافي المستحق</th></tr></thead><tbody>{payrollRows.map(e => <tr key={e.id}><td>{e.full_name}</td><td>{money(e.base_salary)}</td><td className="negative-amount">{money(e.deductions)}</td><td className="positive-amount">{money(e.netSalary)}</td></tr>)}</tbody><tfoot><tr><th>الإجمالي</th><th>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</th><th>{money(monthPenalties)}</th><th>{money(monthPayroll)}</th></tr></tfoot></table></div><h4 className="subsection-title">تفاصيل الحركات خلال الشهر</h4>
+            <h4 className="subsection-title">كشف الرواتب والجزاءات والتسديد</h4><div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>الجزاءات</th><th>صافي المستحق</th><th>المسدد</th><th>الحالة</th></tr></thead><tbody>{payrollRows.map(e => <tr key={e.id}><td>{e.full_name}</td><td>{money(e.base_salary)}</td><td className="negative-amount">{money(e.deductions)}</td><td className="positive-amount">{money(e.netSalary)}</td><td>{money(e.salaryPayment?.amount || 0)}</td><td>{e.salaryPayment ? 'تم التسديد' : 'غير مسدد'}</td></tr>)}</tbody><tfoot><tr><th>الإجمالي</th><th>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</th><th>{money(monthPenalties)}</th><th>{money(monthPayroll)}</th><th>{money(monthPaidPayroll)}</th><th>—</th></tr></tfoot></table></div><h4 className="subsection-title">تفاصيل الحركات خلال الشهر</h4>
             <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>{selectedMonthTransactions.map(t => <tr key={t.id}><td>{t.transaction_date}</td><td>{transactionKind(t.kind)}</td><td>{t.description || '—'}</td><td className={t.kind === 'income' ? 'positive-amount' : 'negative-amount'}>{money(t.amount)}</td></tr>)}</tbody></table>{!selectedMonthTransactions.length && <Empty text="لا توجد حركات مسجلة في الشهر المحدد" />}</div>
           </section>
         )}
@@ -1566,7 +1569,7 @@ function App() {
               <div><span>المتبقي من سلف الشهر</span><b className="negative-amount">{money(monthAdvances.reduce((sum, a) => sum + Number(a.original_amount || 0) - Number(a.paid_amount || 0), 0))}</b></div>
             </div>
             <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-              {monthAdvances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{employeeNames[a.employee_id] || partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
+              {monthAdvances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
             </tbody></table>{!monthAdvances.length && <Empty text={`لا توجد سلف مسجلة في ${advanceMonth}`} />}</div>
           </section>
         )}
@@ -1671,7 +1674,7 @@ function App() {
       {transactionModal && (
         <TransactionModal
           accounts={accounts}
-          parties={parties.filter(p => p.party_type !== 'employee')}
+          parties={parties}
           saving={savingTransaction}
           onClose={() => {
             if (!savingTransaction) { setTransactionModal(false); setEditingTransaction(null) }
