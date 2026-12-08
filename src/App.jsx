@@ -696,6 +696,9 @@ function App() {
   const [advances, setAdvances] = useState([])
   const [employees, setEmployees] = useState([])
   const [penalties, setPenalties] = useState([])
+  const [salaryPayments, setSalaryPayments] = useState([])
+  const [salaryModal, setSalaryModal] = useState(null)
+  const [advanceMonth, setAdvanceMonth] = useState(today().slice(0, 7))
   const [accountModal, setAccountModal] = useState(null)
   const [transferModal, setTransferModal] = useState(false)
   const [employeeModal, setEmployeeModal] = useState(false)
@@ -828,7 +831,12 @@ function App() {
         supabase
           .from('employee_penalties')
           .select('*')
-          .order('penalty_date', { ascending: false })
+          .order('penalty_date', { ascending: false }),
+
+        supabase
+          .from('employee_salary_payments')
+          .select('*')
+          .order('payment_date', { ascending: false })
       ])
 
       const names = [
@@ -841,7 +849,8 @@ function App() {
         'التحويلات',
         'سلف الموظفين',
         'الموظفون',
-        'جزاءات الموظفين'
+        'جزاءات الموظفين',
+        'تسديدات الرواتب'
       ]
 
       results.forEach((result, index) => {
@@ -850,7 +859,7 @@ function App() {
         }
       })
 
-      const [p, a, pa, t, o, d, tr, adv, emp, pen] = results
+      const [p, a, pa, t, o, d, tr, adv, emp, pen, salaryPay] = results
 
       if (!p.data?.is_active) {
         throw new Error('هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.')
@@ -866,6 +875,7 @@ function App() {
       setAdvances(adv.data || [])
       setEmployees(emp.data || [])
       setPenalties(pen.data || [])
+      setSalaryPayments(salaryPay.data || [])
       return true
 
     } catch (e) {
@@ -1060,11 +1070,30 @@ function App() {
     })
     if (error) throw error
     setAdvanceModal(null)
+    if (data.date) setAdvanceMonth(data.date.slice(0, 7))
     const refreshed = await loadAll()
     if (refreshed) { setNotice('تم تسجيل السلفة وتحديث رصيد الحساب'); setNoticeType('success') }
   }
 
-  async function payAdvance(data) {
+  async function paySalary(data) {
+    const { error } = await supabase.rpc('pay_employee_salary', {
+      p_employee_id: salaryModal.employee.id,
+      p_account_id: data.accountId,
+      p_month: `${reportMonth}-01`,
+      p_payment_date: data.date,
+      p_notes: data.notes || null
+    })
+    if (error) throw error
+    const employeeName = salaryModal.employee.full_name
+    setSalaryModal(null)
+    const refreshed = await loadAll()
+    if (refreshed) {
+      setNotice(`تم تسديد راتب ${employeeName} عن شهر ${reportMonth}`)
+      setNoticeType('success')
+    }
+  }
+
+  async function payAdvance(data)
     const { error } = await supabase.rpc('pay_employee_advance', {
       p_advance_id: advanceModal.advance.id, p_amount: Number(data.amount),
       p_account_id: data.accountId, p_date: data.date, p_notes: data.notes || null
@@ -1102,6 +1131,7 @@ function App() {
     setAdvances([])
     setEmployees([])
     setPenalties([])
+    setSalaryPayments([])
 
     setMobileMenu(false)
     setTransactionModal(false)
@@ -1138,7 +1168,7 @@ function App() {
     [accounts]
   )
 
-  const filteredParties = parties.filter(p => p.party_type !== 'employee' &&
+  const filteredParties = parties.filter(p =>
     (p.name || '').toLowerCase().includes(search.toLowerCase())
   )
 
@@ -1151,13 +1181,19 @@ function App() {
   const monthIncome = selectedMonthTransactions.filter(t => t.kind === 'income').reduce((sum, t) => sum + Number(t.amount || 0), 0)
   const monthExpense = selectedMonthTransactions.filter(t => t.kind === 'expense').reduce((sum, t) => sum + Number(t.amount || 0), 0)
   const monthPenalties = penalties.filter(p => (p.month_key || '').slice(0, 7) === reportMonth).reduce((sum, p) => sum + Number(p.amount || 0), 0)
+  const salaryPaymentMap = Object.fromEntries(
+    salaryPayments.map(payment => [`${payment.employee_id}_${(payment.month_key || '').slice(0, 7)}`, payment])
+  )
   const payrollRows = employees.map(e => {
     const deductions = penalties.filter(p => p.employee_id === e.id && (p.month_key || '').slice(0, 7) === reportMonth).reduce((sum, p) => sum + Number(p.amount || 0), 0)
-    return { ...e, deductions, netSalary: Math.max(0, Number(e.base_salary || 0) - deductions) }
+    const payment = salaryPaymentMap[`${e.id}_${reportMonth}`] || null
+    return { ...e, deductions, netSalary: Math.max(0, Number(e.base_salary || 0) - deductions), salaryPayment: payment }
   })
   const monthPayroll = payrollRows.reduce((sum, e) => sum + e.netSalary, 0)
+  const monthPaidPayroll = payrollRows.reduce((sum, e) => sum + Number(e.salaryPayment?.amount || 0), 0)
   const fixedMonthlyTotal = FIXED_MONTHLY_COSTS.reduce((sum, x) => sum + x.amount, 0)
-  const monthlyNetAfterCommitments = monthIncome - monthExpense - monthPayroll - fixedMonthlyTotal
+  const monthlyNetAfterCommitments = monthIncome - monthExpense - fixedMonthlyTotal
+  const monthAdvances = advances.filter(a => (a.advance_date || '').slice(0, 7) === advanceMonth)
   const title = nav.find(x => x.id === active)?.label || 'الرئيسية'
 
   function changePage(id) {
@@ -1430,12 +1466,24 @@ function App() {
         {active === 'employees' && (
           <section className="panel">
             <PanelHead title="الموظفون والرواتب" subtitle={`إجمالي الرواتب الأساسية ${money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}`} count={employees.length} />
-            <div className="panel-toolbar"><button className="primary" onClick={() => setEmployeeModal(true)}><UserPlus size={17} /> إضافة موظف</button></div>
-            <div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>جزاءات الشهر</th><th>صافي المستحق</th><th>إجراء</th></tr></thead><tbody>
-              {payrollRows.map(e => <tr key={e.id}><td className="strong">{e.full_name}</td><td>{money(e.base_salary)}</td><td className="negative-amount">{money(e.deductions)}</td><td className="positive-amount">{money(e.netSalary)}</td><td><button className="action-btn edit" title="تسجيل جزاء / خصم" onClick={() => setPenaltyModal({ employee: e })}><BadgeDollarSign size={16} /></button></td></tr>)}
+            <div className="panel-toolbar">
+              <button className="primary" onClick={() => setEmployeeModal(true)}><UserPlus size={17} /> إضافة موظف</button>
+              <div className="report-controls"><label>شهر الرواتب</label><input type="month" value={reportMonth} onChange={e => setReportMonth(e.target.value)} /></div>
+            </div>
+            <div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>جزاءات الشهر</th><th>صافي المستحق</th><th>حالة الراتب</th><th>الإجراءات</th></tr></thead><tbody>
+              {payrollRows.map(e => <tr key={e.id}>
+                <td className="strong">{e.full_name}</td><td>{money(e.base_salary)}</td>
+                <td className="negative-amount">{money(e.deductions)}</td>
+                <td className="positive-amount">{money(e.netSalary)}</td>
+                <td><span className="status">{e.salaryPayment ? `تم التسديد ${e.salaryPayment.payment_date || ''}` : 'لم يتم التسديد'}</span></td>
+                <td><div className="row-actions">
+                  <button type="button" className="secondary-btn" title={e.salaryPayment ? 'تم تسديد راتب هذا الشهر' : 'تسديد راتب الشهر'} disabled={Boolean(e.salaryPayment) || e.netSalary <= 0} onClick={() => setSalaryModal({ employee: e })}><CircleDollarSign size={16} /> {e.salaryPayment ? 'تم التسديد' : 'تسديد الراتب'}</button>
+                  <button className="action-btn edit" title="تسجيل جزاء / خصم" onClick={() => setPenaltyModal({ employee: e })}><BadgeDollarSign size={16} /></button>
+                </div></td>
+              </tr>)}
             </tbody></table>{!employees.length && <Empty text="لا يوجد موظفون. أضف أول موظف لبدء متابعة الرواتب." />}</div>
-            <div className="summary-strip"><div><span>إجمالي الرواتب الأساسية</span><b>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</b></div><div><span>إجمالي الجزاءات للشهر</span><b className="negative-amount">{money(monthPenalties)}</b></div><div><span>صافي الرواتب المستحقة</span><b className="positive-amount">{money(monthPayroll)}</b></div></div>
-            <p className="field-hint">الجزاءات المعروضة محسوبة على شهر التقرير المحدد من صفحة التقرير الشهري.</p>
+            <div className="summary-strip"><div><span>إجمالي الرواتب الأساسية</span><b>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</b></div><div><span>إجمالي الجزاءات للشهر</span><b className="negative-amount">{money(monthPenalties)}</b></div><div><span>صافي الرواتب المستحقة</span><b className="positive-amount">{money(monthPayroll)}</b></div><div><span>المسدد من الرواتب</span><b className="positive-amount">{money(monthPaidPayroll)}</b></div></div>
+            <p className="field-hint">الجزاءات وحالة تسديد الراتب محسوبة على الشهر المحدد أعلاه. العمولات تُسجل كحركات مالية عادية.</p>
           </section>
         )}
 
@@ -1506,11 +1554,19 @@ function App() {
 
         {active === 'advances' && (
           <section className="panel">
-            <PanelHead title="سلف الموظفين" subtitle="متابعة السلف المصروفة والمتبقي على كل موظف" count={advances.length} />
-            <div className="panel-toolbar"><button className="primary" onClick={() => setAdvanceModal({ mode: 'create' })} disabled={!parties.some(p => p.party_type === 'employee')}><Plus size={17} /> صرف سلفة جديدة</button>{!parties.some(p => p.party_type === 'employee') && <small className="field-hint">أضف الموظفين أولاً من دليل الأطراف</small>}</div>
-            <div className="summary-strip"><div><span>إجمالي السلف</span><b>{money(advances.reduce((sum, a) => sum + Number(a.original_amount || 0), 0))}</b></div><div><span>إجمالي المسدد</span><b className="positive-amount">{money(advances.reduce((sum, a) => sum + Number(a.paid_amount || 0), 0))}</b></div><div><span>إجمالي المتبقي</span><b className="negative-amount">{money(advances.reduce((sum, a) => sum + Number(a.original_amount || 0) - Number(a.paid_amount || 0), 0))}</b></div></div><div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-              {advances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
-            </tbody></table>{!advances.length && <Empty text="لا توجد سلف مسجلة حتى الآن" />}</div>
+            <PanelHead title="سلف الموظفين" subtitle="كل شهر مستقل في العرض والإجماليات؛ السلف القديمة لا تُضم إلى سلف الشهر المحدد" count={monthAdvances.length} />
+            <div className="panel-toolbar">
+              <button className="primary" onClick={() => setAdvanceModal({ mode: 'create' })} disabled={!parties.some(p => p.party_type === 'employee')}><Plus size={17} /> صرف سلفة جديدة</button>
+              <div className="report-controls"><label>شهر السلف</label><input type="month" value={advanceMonth} onChange={e => setAdvanceMonth(e.target.value)} /></div>
+            </div>
+            <div className="summary-strip">
+              <div><span>سلف الشهر</span><b>{money(monthAdvances.reduce((sum, a) => sum + Number(a.original_amount || 0), 0))}</b></div>
+              <div><span>المسدد من سلف الشهر</span><b className="positive-amount">{money(monthAdvances.reduce((sum, a) => sum + Number(a.paid_amount || 0), 0))}</b></div>
+              <div><span>المتبقي من سلف الشهر</span><b className="negative-amount">{money(monthAdvances.reduce((sum, a) => sum + Number(a.original_amount || 0) - Number(a.paid_amount || 0), 0))}</b></div>
+            </div>
+            <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+              {monthAdvances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
+            </tbody></table>{!monthAdvances.length && <Empty text={`لا توجد سلف مسجلة في ${advanceMonth}`} />}</div>
           </section>
         )}
 
@@ -1628,6 +1684,7 @@ function App() {
       {transferModal && <TransferModal accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setTransferModal(false)} onSave={saveTransfer} />}
       {employeeModal && <EmployeeModal onClose={() => setEmployeeModal(false)} onSave={saveEmployee} />}
       {penaltyModal && <PenaltyModal employee={penaltyModal.employee} onClose={() => setPenaltyModal(null)} onSave={savePenalty} />}
+      {salaryModal && <SalaryPaymentModal employee={salaryModal.employee} month={reportMonth} netSalary={salaryModal.employee.netSalary} accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setSalaryModal(null)} onSave={paySalary} />}
 
       {advanceModal && <AdvanceModal mode={advanceModal.mode} advance={advanceModal.advance} employees={parties.filter(p => p.party_type === 'employee' && p.is_active !== false)} accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setAdvanceModal(null)} onSave={advanceModal.mode === 'create' ? saveAdvance : payAdvance} />}
     </div>
@@ -1669,7 +1726,34 @@ function EmployeeModal({ onClose, onSave }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, phone, baseSalary }) } catch (err) { setError(err.message || 'تعذر إضافة الموظف') } finally { setBusy(false) } }
-  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة موظف</h2><p>سيظهر الموظف في ملف الرواتب والسلف، وليس في دليل الأطراف</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>اسم الموظف *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>الراتب الأساسي *</label><input type="number" min="0" step="1" value={baseSalary} onChange={e=>setSalary(e.target.value)} onBlur={()=>{if(!baseSalary && DEFAULT_SALARIES[name]) setSalary(String(DEFAULT_SALARIES[name]))}} required /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الموظف'}</button></div></form></section></div>
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة موظف</h2><p>سيظهر الموظف في قائمة الموظفين ودليل الأطراف تلقائيًا</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>اسم الموظف *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>الراتب الأساسي *</label><input type="number" min="0" step="1" value={baseSalary} onChange={e=>setSalary(e.target.value)} onBlur={()=>{if(!baseSalary && DEFAULT_SALARIES[name]) setSalary(String(DEFAULT_SALARIES[name]))}} required /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الموظف'}</button></div></form></section></div>
+}
+
+function SalaryPaymentModal({ employee, month, netSalary, accounts, onClose, onSave }) {
+  const [accountId, setAccountId] = useState(accounts[0]?.id || '')
+  const [date, setDate] = useState(today())
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) {
+    e.preventDefault()
+    if (!accountId) { setError('اختر الحساب المالي'); return }
+    setBusy(true); setError('')
+    try { await onSave({ accountId, date, notes }) }
+    catch (err) { setError(err.message || 'تعذر تسديد الراتب') }
+    finally { setBusy(false) }
+  }
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl">
+    <div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>تسديد راتب موظف</h2><p>{employee.full_name} — راتب شهر {month}</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div>
+    <div className="summary-strip"><div><span>صافي الراتب المطلوب</span><b className="positive-amount">{money(netSalary)}</b></div></div>
+    <form className="transaction-form" onSubmit={submit}>
+      <div className="form-field full-field"><label>الحساب المالي *</label><select value={accountId} onChange={e=>setAccountId(e.target.value)} required><option value="">اختر الحساب</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name} — الرصيد {money(a.current_balance)}</option>)}</select></div>
+      <div className="form-field"><label>تاريخ التسديد *</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} required /></div>
+      <div className="form-field full-field"><label>ملاحظات</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} /></div>
+      {error && <div className="alert error transaction-error">{error}</div>}
+      <div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy || !accounts.length}>{busy ? 'جاري التسديد...' : 'تأكيد تسديد الراتب'}</button></div>
+    </form>
+  </section></div>
 }
 
 function PenaltyModal({ employee, onClose, onSave }) {
@@ -1934,6 +2018,7 @@ function partyType(value) {
     supplier: 'مورد',
     owner: 'مالك عقار',
     merchant: 'تاجر',
+    employee: 'موظف',
     other: 'آخر'
   })[value] || value || '—'
 }
