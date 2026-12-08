@@ -2103,3 +2103,59 @@ tbody tr:hover {
   cursor: not-allowed;
   filter: grayscale(0.5);
 }
+/* =====================================
+   FINANCE UPDATE: MONTHLY REPORTS & HR
+===================================== */
+.positive-amount {
+  color: #65d6a5 !important;
+  font-weight: 800;
+  background: rgba(53, 185, 130, 0.09);
+  border-radius: 7px;
+}
+.negative-amount {
+  color: #f08a91 !important;
+  font-weight: 800;
+  background: rgba(227, 109, 117, 0.09);
+  border-radius: 7px;
+}
+.summary-strip, .report-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 20px;
+}
+.summary-strip > div, .report-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 15px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.025);
+  border-radius: 12px;
+  min-width: 0;
+}
+.summary-strip span, .report-stats span { color: var(--muted); font-size: 12px; }
+.summary-strip b, .report-stats b { color: var(--gold-light); font-size: 18px; overflow-wrap: anywhere; }
+.report-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.report-controls {
+  display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+  color: var(--muted); font-size: 13px;
+}
+.report-controls input { min-width: 180px; }
+.subsection-title { margin: 22px 20px 10px; color: var(--gold-light); font-size: 15px; }
+.panel table tfoot th { color: var(--gold-light); background: rgba(201,183,124,.07); }
+@media (max-width: 760px) {
+  .summary-strip, .report-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  .report-controls { padding: 12px; flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .summary-strip, .report-stats { grid-template-columns: 1fr; }
+  .summary-strip b, .report-stats b { font-size: 16px; }
+}
+@media print {
+  .sidebar, .topbar, .floating-transaction-btn, .panel-toolbar, .report-controls, .footer { display: none !important; }
+  .main { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+  .app-shell { display: block !important; background: #fff !important; color: #111 !important; }
+  .panel { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; }
+  .panel table th, .panel table td { color: #111 !important; }
+}
