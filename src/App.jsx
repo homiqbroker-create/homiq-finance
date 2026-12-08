@@ -27,7 +27,10 @@ import {
   Pencil,
   Trash2,
   UserPlus,
-  HandCoins
+  HandCoins,
+  UserRound,
+  BadgeDollarSign,
+  CalendarRange
 } from 'lucide-react'
 
 import { supabase, connectionProblem } from './supabase'
@@ -45,10 +48,30 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+async function fetchAllTransactions(client) {
+  const all = []
+  let start = 0
+  const pageSize = 1000
+  while (true) {
+    const { data, error } = await client
+      .from('transactions')
+      .select('*')
+      .order('transaction_date', { ascending: false })
+      .range(start, start + pageSize - 1)
+    if (error) throw error
+    all.push(...(data || []))
+    if (!data || data.length < pageSize) break
+    start += pageSize
+  }
+  return { data: all, error: null }
+}
+
 const nav = [
   { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
   { id: 'accounts', label: 'الحسابات المالية', icon: Wallet },
   { id: 'parties', label: 'الأطراف', icon: Users },
+  { id: 'employees', label: 'الموظفون والرواتب', icon: UserRound },
+  { id: 'monthly', label: 'التقرير الشهري', icon: CalendarRange },
   { id: 'transactions', label: 'الحركات المالية', icon: ReceiptText },
   { id: 'expenses', label: 'المصروفات', icon: TrendingDown },
   { id: 'advances', label: 'سلف الموظفين', icon: HandCoins },
@@ -74,6 +97,18 @@ const expenseTypes = [
   'مصروفات إدارية',
   'مصروفات أخرى'
 ]
+
+const FIXED_MONTHLY_COSTS = [
+  { name: 'الإيجار', amount: 14500 },
+  { name: 'الإنترنت', amount: 1080 },
+  { name: 'الخطوط', amount: 4000 },
+  { name: 'قسط مايلو', amount: 3900 }
+]
+
+const DEFAULT_SALARIES = {
+  'باسل': 6000, 'عوض': 6000, 'منه': 5000, 'أحمد عيسى': 5000,
+  'سارة': 5000, 'سيف': 5000, 'حسام': 4000
+}
 
 // =====================================
 // LOGIN
@@ -659,6 +694,13 @@ function App() {
   const [partyModal, setPartyModal] = useState(false)
   const [advanceModal, setAdvanceModal] = useState(null)
   const [advances, setAdvances] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [penalties, setPenalties] = useState([])
+  const [accountModal, setAccountModal] = useState(null)
+  const [transferModal, setTransferModal] = useState(false)
+  const [employeeModal, setEmployeeModal] = useState(false)
+  const [penaltyModal, setPenaltyModal] = useState(null)
+  const [reportMonth, setReportMonth] = useState(today().slice(0, 7))
   const isAwad = session?.user?.id === 'b184574a-52ee-49f4-8426-2de536c75c48'
   const [notice, setNotice] = useState('')
   const [noticeType, setNoticeType] = useState('error')
@@ -756,11 +798,7 @@ function App() {
           .select('*')
           .order('created_at', { ascending: false }),
 
-        supabase
-          .from('transactions')
-          .select('*')
-          .order('transaction_date', { ascending: false })
-          .limit(100),
+        fetchAllTransactions(supabase),
 
         supabase
           .from('obligations')
@@ -780,7 +818,17 @@ function App() {
         supabase
           .from('employee_advances')
           .select('*')
-          .order('advance_date', { ascending: false })
+          .order('advance_date', { ascending: false }),
+
+        supabase
+          .from('employees')
+          .select('*')
+          .order('full_name'),
+
+        supabase
+          .from('employee_penalties')
+          .select('*')
+          .order('penalty_date', { ascending: false })
       ])
 
       const names = [
@@ -791,7 +839,9 @@ function App() {
         'المستحقات',
         'العربون',
         'التحويلات',
-        'سلف الموظفين'
+        'سلف الموظفين',
+        'الموظفون',
+        'جزاءات الموظفين'
       ]
 
       results.forEach((result, index) => {
@@ -800,7 +850,7 @@ function App() {
         }
       })
 
-      const [p, a, pa, t, o, d, tr, adv] = results
+      const [p, a, pa, t, o, d, tr, adv, emp, pen] = results
 
       if (!p.data?.is_active) {
         throw new Error('هذا المستخدم غير مفعل على النظام. راجع مسؤول النظام.')
@@ -814,6 +864,8 @@ function App() {
       setDeposits(d.data || [])
       setTransfers(tr.data || [])
       setAdvances(adv.data || [])
+      setEmployees(emp.data || [])
+      setPenalties(pen.data || [])
       return true
 
     } catch (e) {
@@ -943,6 +995,63 @@ function App() {
     if (refreshed) { setNotice('تمت إضافة الطرف بنجاح'); setNoticeType('success') }
   }
 
+  async function saveAccount(data) {
+    const { error } = await supabase.rpc('create_financial_account', {
+      p_name: data.name.trim(), p_account_type: data.accountType,
+      p_owner_id: data.ownerId || null, p_opening_balance: Number(data.openingBalance || 0)
+    })
+    if (error) throw error
+    setAccountModal(null)
+    const refreshed = await loadAll()
+    if (refreshed) { setNotice('تم إنشاء الحساب المالي بنجاح'); setNoticeType('success') }
+  }
+
+  async function adjustAccount(data) {
+    const { error } = await supabase.rpc('adjust_financial_account_balance', {
+      p_account_id: data.accountId, p_adjustment_type: data.type,
+      p_amount: Number(data.amount), p_reason: data.reason.trim(),
+      p_adjustment_date: data.date, p_notes: data.notes || null
+    })
+    if (error) throw error
+    setAccountModal(null)
+    const refreshed = await loadAll()
+    if (refreshed) { setNotice('تم تعديل رصيد الحساب وتسجيل التسوية'); setNoticeType('success') }
+  }
+
+  async function saveTransfer(data) {
+    const { error } = await supabase.rpc('create_account_transfer', {
+      p_from_account_id: data.fromAccountId, p_to_account_id: data.toAccountId,
+      p_amount: Number(data.amount), p_transfer_date: data.date,
+      p_description: data.description.trim(), p_notes: data.notes || null
+    })
+    if (error) throw error
+    setTransferModal(false)
+    const refreshed = await loadAll()
+    if (refreshed) { setNotice('تم تسجيل التحويل وتحديث أرصدة الحسابات'); setNoticeType('success') }
+  }
+
+  async function saveEmployee(data) {
+    const { error } = await supabase.rpc('create_employee', {
+      p_full_name: data.name.trim(), p_phone: data.phone.trim() || null,
+      p_base_salary: Number(data.baseSalary || 0)
+    })
+    if (error) throw error
+    setEmployeeModal(false)
+    const refreshed = await loadAll()
+    if (refreshed) { setNotice('تم إضافة الموظف بنجاح'); setNoticeType('success') }
+  }
+
+  async function savePenalty(data) {
+    const { error } = await supabase.from('employee_penalties').insert({
+      employee_id: data.employeeId, amount: Number(data.amount),
+      penalty_date: data.date, month_key: `${data.date.slice(0, 7)}-01`, reason: data.reason.trim(), notes: data.notes || null, created_by: session.user.id
+    })
+    if (error) throw error
+    setPenaltyModal(null)
+    const refreshed = await loadAll()
+    if (refreshed) { setNotice('تم تسجيل الجزاء وخصمه من صافي مستحق الموظف'); setNoticeType('success') }
+  }
+
   async function saveAdvance(data) {
     const { error } = await supabase.rpc('create_employee_advance', {
       p_employee_id: data.employeeId, p_amount: Number(data.amount),
@@ -991,6 +1100,8 @@ function App() {
     setDeposits([])
     setTransfers([])
     setAdvances([])
+    setEmployees([])
+    setPenalties([])
 
     setMobileMenu(false)
     setTransactionModal(false)
@@ -1010,12 +1121,12 @@ function App() {
   )
 
   const pendingReceivable = obligations
-    .filter(x => x.direction === 'receivable' && x.status !== 'settled')
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
+    .filter(x => x.obligation_type === 'receivable' && !['paid', 'cancelled'].includes(x.status))
+    .reduce((sum, x) => sum + Math.max(0, Number(x.amount || 0) - Number(x.paid_amount || 0)), 0)
 
   const pendingPayable = obligations
-    .filter(x => x.direction === 'payable' && x.status !== 'settled')
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0)
+    .filter(x => x.obligation_type === 'payable' && !['paid', 'cancelled'].includes(x.status))
+    .reduce((sum, x) => sum + Math.max(0, Number(x.amount || 0) - Number(x.paid_amount || 0)), 0)
 
   const partyNames = useMemo(
     () => Object.fromEntries(parties.map(p => [p.id, p.name])),
@@ -1027,7 +1138,7 @@ function App() {
     [accounts]
   )
 
-  const filteredParties = parties.filter(p =>
+  const filteredParties = parties.filter(p => p.party_type !== 'employee' &&
     (p.name || '').toLowerCase().includes(search.toLowerCase())
   )
 
@@ -1035,6 +1146,18 @@ function App() {
     (a.name || '').toLowerCase().includes(search.toLowerCase())
   )
 
+  const employeeNames = useMemo(() => Object.fromEntries(employees.map(e => [e.id, e.full_name])), [employees])
+  const selectedMonthTransactions = transactions.filter(t => (t.transaction_date || '').slice(0, 7) === reportMonth)
+  const monthIncome = selectedMonthTransactions.filter(t => t.kind === 'income').reduce((sum, t) => sum + Number(t.amount || 0), 0)
+  const monthExpense = selectedMonthTransactions.filter(t => t.kind === 'expense').reduce((sum, t) => sum + Number(t.amount || 0), 0)
+  const monthPenalties = penalties.filter(p => (p.month_key || '').slice(0, 7) === reportMonth).reduce((sum, p) => sum + Number(p.amount || 0), 0)
+  const payrollRows = employees.map(e => {
+    const deductions = penalties.filter(p => p.employee_id === e.id && (p.month_key || '').slice(0, 7) === reportMonth).reduce((sum, p) => sum + Number(p.amount || 0), 0)
+    return { ...e, deductions, netSalary: Math.max(0, Number(e.base_salary || 0) - deductions) }
+  })
+  const monthPayroll = payrollRows.reduce((sum, e) => sum + e.netSalary, 0)
+  const fixedMonthlyTotal = FIXED_MONTHLY_COSTS.reduce((sum, x) => sum + x.amount, 0)
+  const monthlyNetAfterCommitments = monthIncome - monthExpense - monthPayroll - fixedMonthlyTotal
   const title = nav.find(x => x.id === active)?.label || 'الرئيسية'
 
   function changePage(id) {
@@ -1232,6 +1355,7 @@ function App() {
               count={accounts.length}
             />
 
+            <div className="panel-toolbar"><button className="primary" onClick={() => setAccountModal({ mode: 'create' })}><Plus size={17} /> إضافة حساب مالي</button></div>
             <SearchBox value={search} onChange={setSearch} />
 
             <div className="table-wrap">
@@ -1242,6 +1366,7 @@ function App() {
                     <th>النوع</th>
                     <th>الرصيد الافتتاحي</th>
                     <th>الرصيد الحالي</th>
+                    <th>إجراء</th>
                   </tr>
                 </thead>
 
@@ -1252,6 +1377,7 @@ function App() {
                       <td>{accountType(a.account_type)}</td>
                       <td>{money(a.opening_balance)}</td>
                       <td className="gold-text">{money(a.current_balance)}</td>
+                      <td><button className="action-btn edit" title="تسوية / تعديل الرصيد" onClick={() => setAccountModal({ mode: 'adjust', account: a })}><Pencil size={15} /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1266,8 +1392,8 @@ function App() {
           <section className="panel">
             <PanelHead
               title="دليل الأطراف"
-              subtitle="العملاء والموردون والملاك والموظفون"
-              count={parties.length}
+              subtitle="العملاء والموردون والملاك والتجار والأطراف الأخرى"
+              count={filteredParties.length}
             />
             <div className="panel-toolbar"><button className="primary" onClick={() => setPartyModal(true)}><UserPlus size={17} /> إضافة طرف جديد</button></div>
 
@@ -1301,6 +1427,31 @@ function App() {
           </section>
         )}
 
+        {active === 'employees' && (
+          <section className="panel">
+            <PanelHead title="الموظفون والرواتب" subtitle={`إجمالي الرواتب الأساسية ${money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}`} count={employees.length} />
+            <div className="panel-toolbar"><button className="primary" onClick={() => setEmployeeModal(true)}><UserPlus size={17} /> إضافة موظف</button></div>
+            <div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>جزاءات الشهر</th><th>صافي المستحق</th><th>إجراء</th></tr></thead><tbody>
+              {payrollRows.map(e => <tr key={e.id}><td className="strong">{e.full_name}</td><td>{money(e.base_salary)}</td><td className="negative-amount">{money(e.deductions)}</td><td className="positive-amount">{money(e.netSalary)}</td><td><button className="action-btn edit" title="تسجيل جزاء / خصم" onClick={() => setPenaltyModal({ employee: e })}><BadgeDollarSign size={16} /></button></td></tr>)}
+            </tbody></table>{!employees.length && <Empty text="لا يوجد موظفون. أضف أول موظف لبدء متابعة الرواتب." />}</div>
+            <div className="summary-strip"><div><span>إجمالي الرواتب الأساسية</span><b>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</b></div><div><span>إجمالي الجزاءات للشهر</span><b className="negative-amount">{money(monthPenalties)}</b></div><div><span>صافي الرواتب المستحقة</span><b className="positive-amount">{money(monthPayroll)}</b></div></div>
+            <p className="field-hint">الجزاءات المعروضة محسوبة على شهر التقرير المحدد من صفحة التقرير الشهري.</p>
+          </section>
+        )}
+
+        {active === 'monthly' && (
+          <section className="panel">
+            <PanelHead title="التقرير المالي الشهري" subtitle="ملخص الإيرادات والمصروفات والرواتب والالتزامات الثابتة" count={selectedMonthTransactions.length} />
+            <div className="panel-toolbar"><button className="primary" type="button" onClick={() => window.print()}><FileText size={17} /> طباعة / حفظ التقرير PDF</button></div>
+            <div className="report-controls"><label>الشهر محل التقرير</label><input type="month" value={reportMonth} onChange={e => setReportMonth(e.target.value)} /></div>
+            <div className="report-stats"><div><span>إجمالي الإيرادات</span><b className="positive-amount">{money(monthIncome)}</b></div><div><span>إجمالي المصروفات المسجلة</span><b className="negative-amount">{money(monthExpense)}</b></div><div><span>صافي الحركة</span><b>{money(monthIncome - monthExpense)}</b></div><div><span>الرواتب بعد الجزاءات</span><b>{money(monthPayroll)}</b></div><div><span>الصافي بعد المصروفات والالتزامات والرواتب</span><b className={monthlyNetAfterCommitments >= 0 ? 'positive-amount' : 'negative-amount'}>{money(monthlyNetAfterCommitments)}</b></div></div>
+            <h4 className="subsection-title">الالتزامات الشهرية الثابتة — تستحق بحد أقصى يوم 5</h4>
+            <div className="table-wrap"><table><thead><tr><th>الالتزام</th><th>القيمة الشهرية</th><th>موعد الاستحقاق</th></tr></thead><tbody>{FIXED_MONTHLY_COSTS.map(item => <tr key={item.name}><td>{item.name}</td><td>{money(item.amount)}</td><td>يوم 5 من كل شهر</td></tr>)}</tbody><tfoot><tr><th>الإجمالي</th><th>{money(fixedMonthlyTotal)}</th><th>—</th></tr></tfoot></table></div>
+            <h4 className="subsection-title">كشف الرواتب والجزاءات</h4><div className="table-wrap"><table><thead><tr><th>الموظف</th><th>الراتب الأساسي</th><th>الجزاءات</th><th>صافي المستحق</th></tr></thead><tbody>{payrollRows.map(e => <tr key={e.id}><td>{e.full_name}</td><td>{money(e.base_salary)}</td><td className="negative-amount">{money(e.deductions)}</td><td className="positive-amount">{money(e.netSalary)}</td></tr>)}</tbody><tfoot><tr><th>الإجمالي</th><th>{money(employees.reduce((sum, e) => sum + Number(e.base_salary || 0), 0))}</th><th>{money(monthPenalties)}</th><th>{money(monthPayroll)}</th></tr></tfoot></table></div><h4 className="subsection-title">تفاصيل الحركات خلال الشهر</h4>
+            <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>{selectedMonthTransactions.map(t => <tr key={t.id}><td>{t.transaction_date}</td><td>{transactionKind(t.kind)}</td><td>{t.description || '—'}</td><td className={t.kind === 'income' ? 'positive-amount' : 'negative-amount'}>{money(t.amount)}</td></tr>)}</tbody></table>{!selectedMonthTransactions.length && <Empty text="لا توجد حركات مسجلة في الشهر المحدد" />}</div>
+          </section>
+        )}
+
         {active === 'transactions' && (
           <section className="panel">
             <PanelHead
@@ -1330,7 +1481,7 @@ function App() {
                       <td>{t.reference_no || '—'}</td>
                       <td>{transactionKind(t.kind)}</td>
                       <td>{partyNames[t.party_id] || '—'}</td>
-                      <td className="gold-text">{money(t.amount)}</td>
+                      <td className={t.kind === 'income' ? 'positive-amount' : 'negative-amount'}>{money(t.amount)}</td>
                       <td><span className="status">{t.status || '—'}</span></td>
                       {isAwad && <td><div className="row-actions"><button className="action-btn edit" title={t.is_split_expense ? 'المصروف موزع على أكثر من حساب ولا يمكن تعديله من شاشة التعديل الحالية' : 'تعديل'} disabled={Boolean(t.is_split_expense)} onClick={() => { if (!t.is_split_expense) { setEditingTransaction(t); setTransactionModal(true) } }}><Pencil size={15} /></button><button className="action-btn delete" title={t.is_split_expense ? 'المصروف موزع على أكثر من حساب ولا يمكن حذفه من وظيفة الحذف الحالية' : 'حذف'} disabled={Boolean(t.is_split_expense)} onClick={() => { if (!t.is_split_expense) deleteTransaction(t) }}><Trash2 size={15} /></button></div></td>}
                     </tr>
@@ -1346,6 +1497,7 @@ function App() {
         {active === 'expenses' && (
           <section className="panel">
             <PanelHead title="المصروفات" subtitle="المصروفات التشغيلية المسجلة فقط، مع استبعاد سلف الموظفين" count={transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).length} />
+            <div className="summary-strip"><div><span>عدد المصروفات</span><b>{transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).length}</b></div><div><span>إجمالي المصروفات</span><b className="negative-amount">{money(transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).reduce((sum, t) => sum + Number(t.amount || 0), 0))}</b></div></div>
             <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>رقم الحركة</th><th>البيان</th><th>الطرف</th><th>الحساب</th><th>المبلغ</th></tr></thead><tbody>
               {transactions.filter(t => t.kind === 'expense' && !String(t.description || '').startsWith('سلفة موظف - ')).map(t => <tr key={t.id}><td>{t.transaction_date}</td><td>{t.reference_no || '—'}</td><td>{t.description || '—'}</td><td>{partyNames[t.party_id] || '—'}</td><td>{accountNames[t.account_id] || '—'}</td><td className="gold-text">{money(t.amount)}</td></tr>)}
             </tbody></table></div>
@@ -1356,7 +1508,7 @@ function App() {
           <section className="panel">
             <PanelHead title="سلف الموظفين" subtitle="متابعة السلف المصروفة والمتبقي على كل موظف" count={advances.length} />
             <div className="panel-toolbar"><button className="primary" onClick={() => setAdvanceModal({ mode: 'create' })} disabled={!parties.some(p => p.party_type === 'employee')}><Plus size={17} /> صرف سلفة جديدة</button>{!parties.some(p => p.party_type === 'employee') && <small className="field-hint">أضف الموظفين أولاً من دليل الأطراف</small>}</div>
-            <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+            <div className="summary-strip"><div><span>إجمالي السلف</span><b>{money(advances.reduce((sum, a) => sum + Number(a.original_amount || 0), 0))}</b></div><div><span>إجمالي المسدد</span><b className="positive-amount">{money(advances.reduce((sum, a) => sum + Number(a.paid_amount || 0), 0))}</b></div><div><span>إجمالي المتبقي</span><b className="negative-amount">{money(advances.reduce((sum, a) => sum + Number(a.original_amount || 0) - Number(a.paid_amount || 0), 0))}</b></div></div><div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
               {advances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
             </tbody></table>{!advances.length && <Empty text="لا توجد سلف مسجلة حتى الآن" />}</div>
           </section>
@@ -1372,7 +1524,7 @@ function App() {
 
             <DataTable
               rows={obligations}
-              columns={['title', 'direction', 'amount', 'due_date', 'status']}
+              columns={['description', 'obligation_type', 'amount', 'due_date', 'status']}
               labels={['البيان', 'الاتجاه', 'المبلغ', 'تاريخ الاستحقاق', 'الحالة']}
             />
           </section>
@@ -1401,6 +1553,7 @@ function App() {
               subtitle="حركة نقدية بين حسابات الشركة"
               count={transfers.length}
             />
+            <div className="panel-toolbar"><button className="primary" onClick={() => setTransferModal(true)} disabled={accounts.filter(a => a.is_active !== false).length < 2}><ArrowLeftRight size={17} /> تحويل بين حسابين</button></div>
 
             <div className="table-wrap">
               <table>
@@ -1461,7 +1614,7 @@ function App() {
       {transactionModal && (
         <TransactionModal
           accounts={accounts}
-          parties={parties}
+          parties={parties.filter(p => p.party_type !== 'employee')}
           saving={savingTransaction}
           onClose={() => {
             if (!savingTransaction) { setTransactionModal(false); setEditingTransaction(null) }
@@ -1471,9 +1624,63 @@ function App() {
         />
       )}
       {partyModal && <PartyModal onClose={() => setPartyModal(false)} onSave={saveParty} />}
+      {accountModal && <AccountModal mode={accountModal.mode} account={accountModal.account} accounts={accounts} onClose={() => setAccountModal(null)} onSave={accountModal.mode === 'create' ? saveAccount : adjustAccount} />}
+      {transferModal && <TransferModal accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setTransferModal(false)} onSave={saveTransfer} />}
+      {employeeModal && <EmployeeModal onClose={() => setEmployeeModal(false)} onSave={saveEmployee} />}
+      {penaltyModal && <PenaltyModal employee={penaltyModal.employee} onClose={() => setPenaltyModal(null)} onSave={savePenalty} />}
+
       {advanceModal && <AdvanceModal mode={advanceModal.mode} advance={advanceModal.advance} employees={parties.filter(p => p.party_type === 'employee' && p.is_active !== false)} accounts={accounts.filter(a => a.is_active !== false)} onClose={() => setAdvanceModal(null)} onSave={advanceModal.mode === 'create' ? saveAdvance : payAdvance} />}
     </div>
   )
+}
+
+function AccountModal({ mode, account, onClose, onSave }) {
+  const [name, setName] = useState(account?.name || '')
+  const [accountTypeValue, setAccountTypeValue] = useState('cash')
+  const [openingBalance, setOpeningBalance] = useState('0')
+  const [adjustmentType, setAdjustmentType] = useState('increase')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [date, setDate] = useState(today())
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave(mode === 'create' ? { name, accountType: accountTypeValue, openingBalance } : { accountId: account.id, type: adjustmentType, amount, reason, date, notes }) } catch (err) { setError(err.message || 'تعذر تنفيذ العملية') } finally { setBusy(false) } }
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>{mode === 'create' ? 'إضافة حساب مالي' : `تسوية رصيد: ${account?.name}`}</h2><p>{mode === 'create' ? 'إنشاء خزنة أو حساب بنكي أو محفظة أو عهدة' : `الرصيد الحالي: ${money(account?.current_balance)}`}</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}>{mode === 'create' ? <><div className="form-field full-field"><label>اسم الحساب *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>نوع الحساب *</label><select value={accountTypeValue} onChange={e=>setAccountTypeValue(e.target.value)}><option value="cash">خزنة</option><option value="bank">بنك</option><option value="wallet">محفظة إلكترونية</option><option value="custody">عهدة</option></select></div><div className="form-field"><label>الرصيد الافتتاحي</label><input type="number" min="0" step="0.01" value={openingBalance} onChange={e=>setOpeningBalance(e.target.value)} /></div></> : <><div className="form-field"><label>نوع التسوية *</label><select value={adjustmentType} onChange={e=>setAdjustmentType(e.target.value)}><option value="increase">زيادة الرصيد / استلام عهدة</option><option value="decrease">تخفيض الرصيد</option></select></div><div className="form-field"><label>المبلغ *</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required /></div><div className="form-field full-field"><label>سبب التسوية *</label><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="مثال: استلام عهدة من مستر علي" required /></div><div className="form-field"><label>التاريخ *</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} required /></div><div className="form-field"><label>ملاحظات</label><input value={notes} onChange={e=>setNotes(e.target.value)} /></div></>}{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ'}</button></div></form></section></div>
+}
+
+function TransferModal({ accounts, onClose, onSave }) {
+  const [fromAccountId, setFrom] = useState(accounts[0]?.id || '')
+  const [toAccountId, setTo] = useState(accounts[1]?.id || '')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(today())
+  const [description, setDescription] = useState('تحويل بين الحسابات')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) { e.preventDefault(); if (fromAccountId === toAccountId) { setError('اختر حسابين مختلفين'); return } const from = accounts.find(a => a.id === fromAccountId); if (Number(amount) <= 0 || Number(amount) > Number(from?.current_balance || 0)) { setError('المبلغ غير صحيح أو رصيد الحساب المصدر غير كافٍ'); return } setBusy(true); setError(''); try { await onSave({ fromAccountId, toAccountId, amount, date, description, notes }) } catch (err) { setError(err.message || 'تعذر تسجيل التحويل') } finally { setBusy(false) } }
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>تحويل بين الحسابات</h2><p>يتم خصم المبلغ من الحساب المصدر وإضافته للحساب المستلم</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field"><label>من حساب *</label><select value={fromAccountId} onChange={e=>setFrom(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name} — {money(a.current_balance)}</option>)}</select></div><div className="form-field"><label>إلى حساب *</label><select value={toAccountId} onChange={e=>setTo(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div><div className="form-field"><label>المبلغ *</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required /></div><div className="form-field"><label>التاريخ *</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} required /></div><div className="form-field full-field"><label>البيان *</label><input value={description} onChange={e=>setDescription(e.target.value)} required /></div><div className="form-field full-field"><label>ملاحظات</label><input value={notes} onChange={e=>setNotes(e.target.value)} /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy || accounts.length < 2}>{busy ? 'جاري التحويل...' : 'تأكيد التحويل'}</button></div></form></section></div>
+}
+
+function EmployeeModal({ onClose, onSave }) {
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [baseSalary, setSalary] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, phone, baseSalary }) } catch (err) { setError(err.message || 'تعذر إضافة الموظف') } finally { setBusy(false) } }
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة موظف</h2><p>سيظهر الموظف في ملف الرواتب والسلف، وليس في دليل الأطراف</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>اسم الموظف *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>الراتب الأساسي *</label><input type="number" min="0" step="1" value={baseSalary} onChange={e=>setSalary(e.target.value)} onBlur={()=>{if(!baseSalary && DEFAULT_SALARIES[name]) setSalary(String(DEFAULT_SALARIES[name]))}} required /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الموظف'}</button></div></form></section></div>
+}
+
+function PenaltyModal({ employee, onClose, onSave }) {
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(today())
+  const [reason, setReason] = useState('')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ employeeId: employee.id, amount, date, reason, notes }) } catch (err) { setError(err.message || 'تعذر تسجيل الجزاء') } finally { setBusy(false) } }
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>تسجيل جزاء / خصم</h2><p>{employee.full_name} — الراتب الأساسي {money(employee.base_salary)}</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field"><label>قيمة الخصم *</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required /></div><div className="form-field"><label>التاريخ *</label><input type="date" value={date} onChange={e=>setDate(e.target.value)} required /></div><div className="form-field full-field"><label>سبب الجزاء *</label><input value={reason} onChange={e=>setReason(e.target.value)} required /></div><div className="form-field full-field"><label>ملاحظات</label><input value={notes} onChange={e=>setNotes(e.target.value)} /></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الخصم'}</button></div></form></section></div>
 }
 
 function PartyModal({ onClose, onSave }) {
@@ -1485,7 +1692,7 @@ function PartyModal({ onClose, onSave }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, party_type, phone, email, notes }) } catch (err) { setError(err.message || 'تعذر إضافة الطرف') } finally { setBusy(false) } }
-  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة طرف جديد</h2><p>أضف عميلاً أو مورداً أو موظفاً إلى دليل الأطراف</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>الاسم *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>التصنيف *</label><select value={party_type} onChange={e=>setType(e.target.value)}><option value="customer">عميل</option><option value="supplier">مورد</option><option value="owner">مالك عقار</option><option value="merchant">تاجر</option><option value="employee">موظف</option><option value="other">آخر</option></select></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>البريد الإلكتروني</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} /></div><div className="form-field full-field"><label>ملاحظات</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الطرف'}</button></div></form></section></div>
+  return <div className="transaction-modal-backdrop"><section className="transaction-modal compact-modal" dir="rtl"><div className="transaction-modal-head"><div><span className="eyebrow">HOMIQ FINANCE</span><h2>إضافة طرف جديد</h2><p>أضف عميلاً أو مورداً أو مالك عقار أو تاجراً</p></div><button className="transaction-close" onClick={onClose}><X size={20}/></button></div><form className="transaction-form" onSubmit={submit}><div className="form-field full-field"><label>الاسم *</label><input value={name} onChange={e=>setName(e.target.value)} required /></div><div className="form-field"><label>التصنيف *</label><select value={party_type} onChange={e=>setType(e.target.value)}><option value="customer">عميل</option><option value="supplier">مورد</option><option value="owner">مالك عقار</option><option value="merchant">تاجر</option><option value="other">آخر</option></select></div><div className="form-field"><label>رقم الهاتف</label><input value={phone} onChange={e=>setPhone(e.target.value)} /></div><div className="form-field"><label>البريد الإلكتروني</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} /></div><div className="form-field full-field"><label>ملاحظات</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2}/></div>{error && <div className="alert error transaction-error">{error}</div>}<div className="transaction-form-actions"><button type="button" className="secondary-btn" onClick={onClose}>إلغاء</button><button className="save-transaction-btn" disabled={busy}>{busy ? 'جاري الحفظ...' : 'حفظ الطرف'}</button></div></form></section></div>
 }
 
 function AdvanceModal({ mode, advance, employees, accounts, onClose, onSave }) {
@@ -1586,7 +1793,7 @@ function Dashboard({
                   <td>{t.reference_no || '—'}</td>
                   <td>{transactionKind(t.kind)}</td>
                   <td>{partyNames[t.party_id] || '—'}</td>
-                  <td>{money(t.amount)}</td>
+                  <td className={t.kind === 'income' ? 'positive-amount' : 'negative-amount'}>{money(t.amount)}</td>
                   <td><span className="status">{t.status || '—'}</span></td>
                 </tr>
               ))}
@@ -1684,7 +1891,11 @@ function DataTable({ rows, columns, labels }) {
                 <td key={column}>
                   {column === 'amount'
                     ? money(row[column])
-                    : row[column] || '—'}
+                    : column === 'obligation_type'
+                      ? (row[column] === 'receivable' ? 'مستحق لنا' : row[column] === 'payable' ? 'مستحق علينا' : row[column] || '—')
+                      : column === 'status'
+                        ? ({ pending: 'معلق', partial: 'مدفوع جزئياً', paid: 'مدفوع', cancelled: 'ملغي', held: 'محتجز', refunded: 'مسترد', settled: 'تمت التسوية' }[row[column]] || row[column] || '—')
+                        : row[column] || '—'}
                 </td>
               ))}
             </tr>
@@ -1723,7 +1934,6 @@ function partyType(value) {
     supplier: 'مورد',
     owner: 'مالك عقار',
     merchant: 'تاجر',
-    employee: 'موظف',
     other: 'آخر'
   })[value] || value || '—'
 }
