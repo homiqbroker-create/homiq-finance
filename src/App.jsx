@@ -1093,7 +1093,7 @@ function App() {
     }
   }
 
-  async function payAdvance(data)
+  async function payAdvance(data) {
     const { error } = await supabase.rpc('pay_employee_advance', {
       p_advance_id: advanceModal.advance.id, p_amount: Number(data.amount),
       p_account_id: data.accountId, p_date: data.date, p_notes: data.notes || null
@@ -1565,7 +1565,7 @@ function App() {
               <div><span>المتبقي من سلف الشهر</span><b className="negative-amount">{money(monthAdvances.reduce((sum, a) => sum + Number(a.original_amount || 0) - Number(a.paid_amount || 0), 0))}</b></div>
             </div>
             <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>الموظف</th><th>البيان</th><th>قيمة السلفة</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
-              {monthAdvances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
+              {monthAdvances.map(a => <tr key={a.id}><td>{a.advance_date}</td><td>{employeeNames[a.employee_id] || partyNames[a.employee_id] || '—'}</td><td>{a.description}</td><td>{money(a.original_amount)}</td><td>{money(a.paid_amount)}</td><td className="gold-text">{money(Number(a.original_amount) - Number(a.paid_amount))}</td><td><span className="status">{a.status === 'settled' ? 'مسددة' : a.status === 'partial' ? 'مسدد جزئياً' : 'مفتوحة'}</span></td><td>{a.status !== 'settled' && <button className="action-btn edit" title="تسجيل سداد" onClick={() => setAdvanceModal({ mode: 'pay', advance: a })}><HandCoins size={16} /></button>}</td></tr>)}
             </tbody></table>{!monthAdvances.length && <Empty text={`لا توجد سلف مسجلة في ${advanceMonth}`} />}</div>
           </section>
         )}
