@@ -671,6 +671,7 @@ function TransactionModal({
 // =====================================
 // MAIN APP
 // =====================================
+// Monthly advances and salary payment controls.
 
 function App() {
   const [session, setSession] = useState(null)
